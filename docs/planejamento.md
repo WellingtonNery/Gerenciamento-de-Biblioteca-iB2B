@@ -68,8 +68,8 @@ biblioteca/
     bancos/             R3 Adapter: ApiBancoA/B (simuladas) + adaptadores + contrato GatewayDeCobranca
   cadastros/            R7 Template Method: CadastroBase + cadastros concretos
   consulta/             R9 Decorator: ConsultaDeCatalogo + decoradores de medição e cache + montador
-  persistencia/         R8 Abstract Factory: contratos de repositório/unidade de trabalho,
-                        familia_memoria/ e familia_mysql/
+  persistencia/         R8 Abstract Factory: contratos.py (fábrica, unidade de trabalho e
+                        repositórios), configurador.py, familia_memoria.py, familia_mysql.py
   web/                  rotas Flask + create_app (composition root)
 tests/                  test_RXX_*.py, um arquivo por requisito + fundações
 docs/                   planejamento.md, rastreabilidade.md, uml/ (.asta e PDFs)

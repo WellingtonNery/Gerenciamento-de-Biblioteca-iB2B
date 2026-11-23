@@ -55,3 +55,13 @@ class EstadoLivro:
     def _recusa(self, operacao: str) -> OperacaoInvalidaException:
         """Monta a exceção de recusa padrão, sem alterar nada."""
         return OperacaoInvalidaException(self.situacao(), operacao)
+
+    # Os estados são instâncias únicas: qualquer cópia (inclusive o
+    # deepcopy do snapshot da persistência em memória, R8) devolve a
+    # própria instância, preservando o Singleton.
+
+    def __copy__(self) -> "EstadoLivro":
+        return self
+
+    def __deepcopy__(self, memo: dict) -> "EstadoLivro":
+        return self

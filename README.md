@@ -3,7 +3,7 @@
 Sistema de cadastro, reserva, empréstimo, renovação e devolução de livros, implementado com padrões de projeto GoF.
 Trabalho prático de **Modelagem de Sistemas Computacionais** (PUCPR, Prof. Edson Emílio Scalabrin, Turma A, 2S/2026), continuação do Trabalho 02 e da lista "Problemas de aplicação dos padrões GoF".
 
-> **Status:** versão provisória. A estrutura do repositório está definida; a implementação dos requisitos está em andamento (ver [Status dos requisitos](#status-dos-requisitos)).
+> **Status:** os dez requisitos estão implementados e cobertos por testes (73 passando; 3 de integração MySQL opcionais). Pendências: modelos UML no Astah e validação da família MySQL na máquina da equipe (ver [Status dos requisitos](#status-dos-requisitos)).
 
 ## Sumário
 
@@ -25,7 +25,8 @@ Trabalho prático de **Modelagem de Sistemas Computacionais** (PUCPR, Prof. Edso
 
 | Integrante | Matrícula |
 |---|---|
-| _a preencher_ | _a preencher_ |
+| Wellington Nery Gonçalves da Costa | _a preencher_ |
+| João Pedro Muller Spielmann | _a preencher_ |
 
 Equipe de até 4 integrantes.
 
@@ -78,18 +79,18 @@ Baseado na proposta de solução (ver [Referências](#referências)); alternativ
 
 | Nº | Padrão | Implementação | Teste | UML |
 |---|---|---|---|---|
-| 1 | State | Pendente | Pendente | Pendente |
-| 2 | Strategy | Pendente | Pendente | Pendente |
-| 3 | Adapter | Pendente | Pendente | Pendente |
-| 4 | Facade | Pendente | Pendente | Pendente |
-| 5 | Observer | Pendente | Pendente | Pendente |
-| 6 | Command | Pendente | Pendente | Pendente |
-| 7 | Template Method | Pendente | Pendente | Pendente |
-| 8 | Abstract Factory | Pendente | Pendente | Pendente |
-| 9 | Decorator | Pendente | Pendente | Pendente |
-| 10 | Composite | Pendente | Pendente | Pendente |
+| 1 | State | Concluída | `test_R01` (7) | Pendente |
+| 2 | Strategy | Concluída | `test_R02` (7) | Pendente |
+| 3 | Adapter | Concluída | `test_R03` (5) | Pendente |
+| 4 | Facade | Concluída | `test_R04` (5) | Pendente |
+| 5 | Observer | Concluída | `test_R05` (6) | Pendente |
+| 6 | Command | Concluída | `test_R06` (4) | Pendente |
+| 7 | Template Method | Concluída | `test_R07` (6) | Pendente |
+| 8 | Abstract Factory | Concluída | `test_R08` (7) + MySQL opcional (3) | Pendente |
+| 9 | Decorator | Concluída | `test_R09` (6) | Pendente |
+| 10 | Composite | Concluída | `test_R10` (8) | Pendente |
 
-A tabela de rastreabilidade completa (requisito, padrão, classes de cada papel e teste) estará em [`docs/rastreabilidade.md`](docs/rastreabilidade.md).
+Além dos cenários por requisito: 4 testes de fundações, 8 da API web e 3 de integração MySQL (opcionais, ver [Testes](#testes)). A tabela de rastreabilidade completa (requisito, padrão, classes de cada papel e teste) está em [`docs/rastreabilidade.md`](docs/rastreabilidade.md); o plano de engenharia, em [`docs/planejamento.md`](docs/planejamento.md).
 
 ## Arquitetura
 
@@ -111,22 +112,28 @@ Gerenciamento de Biblioteca iB2B/
 │   ├── web/                  # interface; chama apenas tratadores
 │   ├── cadastros/            # Template Method
 │   ├── circulacao/
-│   │   ├── tratadores/       # TratadorDeEmprestimo, TratadorDeDevolucao
-│   │   ├── facade/           # iCirculacao, ServicoDeCirculacao, comprovantes
-│   │   ├── eventos/          # Observer
-│   │   └── solicitacoes/     # Command
+│   │   ├── fachada.py        # ICirculacao, ServicoDeCirculacao (Facade)
+│   │   ├── comprovantes.py   # DTOs da fronteira
+│   │   ├── tratadores/       # TratadorDeEmprestimo (f1 a f4), TratadorDeDevolucao (f5, f6)
+│   │   ├── eventos/          # Observer: evento, publicador, ouvintes
+│   │   └── solicitacoes/     # Command: base, concretas, registro (memória e MySQL), executor
 │   ├── dominio/
-│   │   ├── estados/          # State
-│   │   └── organizacao/      # Composite
-│   ├── consulta/             # Decorator
+│   │   ├── modelos.py        # Livro (Context do State), Membro, Emprestimo
+│   │   ├── estados/          # State: base (contrato) e concretos (7 estados)
+│   │   └── organizacao/      # Composite: componentes e organizador
+│   ├── consulta/             # Decorator: contrato, básica, decoradores, montador
 │   ├── financeiro/
-│   │   ├── multa/            # Strategy
-│   │   └── bancos/           # Adapter
-│   └── persistencia/         # Abstract Factory
+│   │   ├── multa/            # Strategy: políticas, seleção, serviço
+│   │   ├── bancos/           # Adapter: contratos, APIs simuladas, adaptadores
+│   │   └── quitacao.py       # quitação idempotente
+│   └── persistencia/         # Abstract Factory: contratos, configurador,
+│                             # famílias memória e MySQL, schema.sql
 ├── tests/                    # um teste por cenário de verificação
 ├── docs/
 │   ├── uml/                  # modelos Astah (.asta) e PDFs
+│   ├── planejamento.md       # plano de engenharia (arquitetura, sprints, riscos)
 │   └── rastreabilidade.md
+├── conftest.py               # permite ao pytest importar o pacote biblioteca
 ├── .env.example
 ├── README.md
 ├── REGISTRO_LLM.md
@@ -134,7 +141,7 @@ Gerenciamento de Biblioteca iB2B/
 └── run.py
 ```
 
-`Livro`, `Acervo`, `Relacionamento` e `Movimentacao` ficam em `biblioteca/dominio/`.
+As entidades ficam em `biblioteca/dominio/modelos.py`; os papéis `Acervo`, `Relacionamento` e `Movimentacao` do Trabalho 02 são exercidos pelos repositórios da persistência (decisão registrada em `docs/rastreabilidade.md` e no `REGISTRO_LLM.md`).
 
 ## Premissas do domínio
 
@@ -149,7 +156,7 @@ Conforme a lista de problemas:
 
 ## Como executar
 
-**Pré-requisitos:** Python (versão a confirmar), MySQL apenas para o perfil de produção.
+**Pré-requisitos:** Python 3.11+; MySQL apenas para o perfil de produção.
 
 ```bash
 # 1. criar e ativar o ambiente virtual
@@ -160,14 +167,15 @@ source .venv/bin/activate     # Linux/macOS
 # 2. instalar dependências
 pip install -r requirements.txt
 
-# 3. configurar o ambiente
-cp .env.example .env          # preencher as variáveis do banco (perfil de produção)
+# 3. configurar o ambiente (perfil de produção)
+mysql -u root -p < biblioteca/persistencia/schema.sql
+cp .env.example .env          # preencher PERFIL, DB_* e BANCO
 
-# 4. iniciar a aplicação
+# 4. iniciar a aplicação (página de demonstração em http://127.0.0.1:5000)
 python run.py
 ```
 
-O perfil de testes não exige banco de dados nem configuração além da instalação das dependências.
+O perfil de testes não exige banco de dados: `PERFIL=TESTE` em `.env` (ou no ambiente) sobe a aplicação com a família em memória, o plano B da demonstração.
 
 ## Testes
 
@@ -175,6 +183,14 @@ Um teste automatizado por cenário de verificação, com nome que identifica o r
 
 ```bash
 pytest
+```
+
+Os testes rodam inteiros na família em memória (73 testes). A integração com o MySQL real é opcional e explícita:
+
+```bash
+# com o schema criado e o .env preenchido
+set IB2B_TESTAR_MYSQL=1       # Windows (PowerShell: $env:IB2B_TESTAR_MYSQL="1")
+pytest tests/test_mysql_opcional.py
 ```
 
 Os dez cenários devem passar na demonstração.
@@ -194,7 +210,7 @@ O uso de LLMs é livre; a responsabilidade é da equipe. Todo código deve ser e
 
 | Ferramenta e modelo | Partes do sistema | Finalidade |
 |---|---|---|
-| _a preencher_ | _a preencher_ | _a preencher_ |
+| Claude (Anthropic), via claude.ai | Planejamento, implementação dos 10 padrões, testes, documentação | Vibecoding a partir dos PDFs do enunciado e das soluções; cada sprint revisada e validada pela equipe |
 
 O resumo dos pedidos feitos ao modelo e do que foi aceito, corrigido ou descartado está em [`REGISTRO_LLM.md`](REGISTRO_LLM.md).
 
