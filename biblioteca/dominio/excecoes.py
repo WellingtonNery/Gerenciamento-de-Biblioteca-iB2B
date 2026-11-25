@@ -14,6 +14,12 @@ class ErroDeDominio(Exception):
     """Base de todas as recusas de regra de negócio."""
 
 
+class RecursoNaoEncontradoException(ErroDeDominio):
+    """Base das recusas por registro inexistente (livro, membro,
+    pessoa). Os tratadores a identificam pelo tipo, e a web responde
+    404 sem depender do texto da mensagem."""
+
+
 class OperacaoInvalidaException(ErroDeDominio):
     """Evento não permitido para a situação atual do livro.
 

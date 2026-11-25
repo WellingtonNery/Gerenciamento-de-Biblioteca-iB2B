@@ -1,0 +1,40 @@
+classDiagram
+    direction LR
+    class ICirculacao {
+      <<Facade>>
+      +reservar(id_livro, id_membro) ComprovanteReserva
+      +efetivar_emprestimo(id_livro, id_membro) ComprovanteEmprestimo
+      +renovar(id_livro) ComprovanteRenovacao
+      +consultar(id_livro) SituacaoDTO
+      +devolver(id_livro) ComprovanteDevolucao
+      +registrar_inspecao(id_livro, laudo)
+    }
+    class ServicoDeCirculacao {
+      -_fabrica: FabricaDePersistencia
+      -_hoje: relógio
+    }
+    class TratadorDeEmprestimo {
+      <<Client>>
+      f1 a f4
+    }
+    class TratadorDeDevolucao {
+      <<Client>>
+      f5 e f6
+    }
+    class RepositorioLivros {
+      <<Acervo>>
+    }
+    class RepositorioMembros {
+      <<Relacionamento>>
+    }
+    class RepositorioMovimentacao {
+      <<Movimentacao>>
+    }
+    ICirculacao <|.. ServicoDeCirculacao
+    TratadorDeEmprestimo --> ICirculacao
+    TratadorDeDevolucao --> ICirculacao
+    ServicoDeCirculacao ..> RepositorioLivros
+    ServicoDeCirculacao ..> RepositorioMembros
+    ServicoDeCirculacao ..> RepositorioMovimentacao
+    ServicoDeCirculacao ..> Livro : muda o estado (R1)
+    ServicoDeCirculacao ..> UnidadeDeTrabalho : confirmar / desfazer

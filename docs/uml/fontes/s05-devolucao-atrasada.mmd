@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant T as TratadorDeDevolucao
+    participant F as ServicoDeCirculacao
+    participant P as PublicadorDeDevolucao
+    participant I as OuvinteInspecao
+    participant M as OuvinteMulta
+    participant X as OuvinteIndicadores
+    participant E as OuvinteEmail
+    T->>F: devolver(l1)
+    F-->>T: ComprovanteDevolucao (após o COMMIT)
+    T->>P: publicar(EventoDevolucao)
+    P->>I: ao_devolver(evento)
+    P->>M: ao_devolver(evento)
+    Note over M: atraso > 0: gera multa
+    P->>X: ao_devolver(evento)
+    P->>E: ao_devolver(evento)
+    Note over P: falha de um ouvinte fica na fila e não afeta os outros
+    Note over F: livro continua DEVOLVIDO até a inspeção

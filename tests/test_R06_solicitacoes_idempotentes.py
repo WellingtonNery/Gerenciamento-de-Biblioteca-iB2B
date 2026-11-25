@@ -1,5 +1,7 @@
 """R6 (Command): solicitações como objetos e reenvio sem efeito duplo."""
 
+from datetime import timedelta
+
 import pytest
 
 from biblioteca.circulacao.fachada import ServicoDeCirculacao
@@ -40,13 +42,16 @@ def test_R06_reenvio_com_mesmo_id_nao_renova_duas_vezes(ambiente):
     """Cenário do enunciado (Figura 6.2): a resposta se perdeu na rede
     e o app reenvia a MESMA solicitação S42."""
     tratador = ambiente["tratador"]
+    vencimento_original = consultar_livro(ambiente["fabrica"]).vencimento
 
     primeira = tratador.renovar("l1", id_solicitacao="S42")
     assert primeira.sucesso
 
     reenvio = tratador.renovar("l1", id_solicitacao="S42")
     assert reenvio == primeira  # resultado gravado, sem segunda execução
-    assert consultar_livro(ambiente["fabrica"]).num_renovacoes == 1
+    livro = consultar_livro(ambiente["fabrica"])
+    assert livro.num_renovacoes == 1
+    assert livro.vencimento == vencimento_original + timedelta(days=30)  # só 30 dias
 
 
 def test_R06_ids_diferentes_executam_normalmente(ambiente):

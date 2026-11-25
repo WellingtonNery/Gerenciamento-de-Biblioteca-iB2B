@@ -1,0 +1,25 @@
+classDiagram
+    direction LR
+    class CadastroBase {
+      <<AbstractClass>>
+      +incluir(dados) ResultadoCadastro «final»
+      #buscar_existente(dados)*
+      #validar(dados)*
+      #verificar_pre_requisitos(dados) gancho
+      #criar(dados)*
+      #armazenar(entidade)*
+      #_apresentar(entidade, novo)
+    }
+    CadastroBase <|-- CadastroDeLivro : iLivro
+    CadastroBase <|-- CadastroDePessoa : iPessoa
+    CadastroBase <|-- CadastroDeMembro : iEstudante (gancho)
+    CadastroBase <|-- CadastroDeAtendente : iAtendente (gancho)
+    class TratadorDeCadastro {
+      +incluir_pessoa()
+      +incluir_livro()
+      +incluir_membro()
+      +incluir_atendente()
+    }
+    TratadorDeCadastro ..> CadastroBase : monta e chama incluir()
+    CadastroDeMembro --> RepositorioPessoas : pré-requisito
+    CadastroDeAtendente --> RepositorioPessoas : pré-requisito

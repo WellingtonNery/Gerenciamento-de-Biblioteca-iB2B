@@ -9,6 +9,7 @@ idempotência por id.
 
 from __future__ import annotations
 
+import logging
 import uuid
 
 from biblioteca.circulacao.fachada import ICirculacao
@@ -20,6 +21,8 @@ from biblioteca.circulacao.solicitacoes.executor import ExecutorDeSolicitacoes
 from biblioteca.dominio.excecoes import ErroDeDominio
 from biblioteca.dominio.resultado import Resultado
 from biblioteca.persistencia.excecoes import ErroDePersistencia
+
+_log = logging.getLogger(__name__)
 
 
 class TratadorDeEmprestimo:
@@ -88,7 +91,8 @@ class TratadorDeEmprestimo:
         try:
             return caso_de_uso()
         except ErroDeDominio as erro:
-            return Resultado.recusado(str(erro))
+            return Resultado.da_recusa(erro)  # REGRA ou NAO_ENCONTRADO, pelo tipo
         except ErroDePersistencia:
             # erro técnico: sem detalhes internos na fronteira (R4)
-            return Resultado.recusado("erro interno de circulação")
+            _log.exception("falha técnica na circulação")
+            return Resultado.erro_interno("erro interno de circulação")

@@ -1,0 +1,34 @@
+classDiagram
+    direction TB
+    class FabricaDePersistencia {
+      <<AbstractFactory>>
+      +criar_unidade_de_trabalho()
+      +criar_repositorio_livros(uow)
+      +criar_repositorio_membros(uow)
+      +criar_repositorio_movimentacao(uow)
+      +criar_repositorio_pessoas(uow)
+      +criar_repositorio_atendentes(uow)
+    }
+    FabricaDePersistencia <|-- FabricaEmMemoria
+    FabricaDePersistencia <|-- FabricaMySQL
+    class UnidadeDeTrabalho {
+      <<AbstractProduct>>
+      +confirmar()
+      +desfazer()
+    }
+    class RepositorioLivros {
+      <<AbstractProduct>>
+    }
+    UnidadeDeTrabalho <|-- UnidadeDeTrabalhoEmMemoria
+    UnidadeDeTrabalho <|-- UnidadeDeTrabalhoMySQL
+    RepositorioLivros <|-- RepositorioLivrosEmMemoria
+    RepositorioLivros <|-- RepositorioLivrosMySQL
+    FabricaEmMemoria ..> UnidadeDeTrabalhoEmMemoria
+    FabricaEmMemoria ..> RepositorioLivrosEmMemoria
+    FabricaMySQL ..> UnidadeDeTrabalhoMySQL
+    FabricaMySQL ..> RepositorioLivrosMySQL
+    class ConfiguradorDePersistencia {
+      +fabrica_para(perfil) FabricaDePersistencia
+    }
+    ConfiguradorDePersistencia ..> FabricaDePersistencia : escolhe uma vez pelo perfil
+    note for RepositorioLivros "Mesma estrutura para Membros, Movimentacao, Pessoas e Atendentes"

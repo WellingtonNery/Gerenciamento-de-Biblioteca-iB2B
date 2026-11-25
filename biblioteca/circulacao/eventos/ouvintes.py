@@ -3,13 +3,16 @@
 Cada reação é uma classe registrada na montagem da aplicação; uma
 nova reação não altera o TratadorDeDevolucao. Os colaboradores
 (agenda, painel, serviço de e-mail) são simples e vivem aqui mesmo.
+
+O ouvinte da multa mora em financeiro/multa/ouvinte.py: assim a
+dependência entre os pacotes tem um só sentido (financeiro conhece o
+evento da circulação; a circulação não conhece o financeiro).
 """
 
 from __future__ import annotations
 
 from biblioteca.circulacao.eventos.evento import EventoDevolucao
 from biblioteca.circulacao.eventos.publicador import OuvinteDeDevolucao
-from biblioteca.financeiro.multa.servico import ServicoDeMulta
 
 
 class AgendaDeInspecao:
@@ -58,15 +61,6 @@ class OuvinteInspecao(OuvinteDeDevolucao):
         self._agenda.agendar(evento.id_livro)
 
 
-class OuvinteMulta(OuvinteDeDevolucao):
-    def __init__(self, financeiro: ServicoDeMulta) -> None:
-        self._financeiro = financeiro
-
-    def ao_devolver(self, evento: EventoDevolucao) -> None:
-        if evento.dias_atraso() > 0:  # no prazo: nenhuma multa
-            self._financeiro.gerar_multa(evento)
-
-
 class OuvinteIndicadores(OuvinteDeDevolucao):
     def __init__(self, painel: PainelDeIndicadores) -> None:
         self._painel = painel
@@ -81,6 +75,6 @@ class OuvinteEmail(OuvinteDeDevolucao):
 
     def ao_devolver(self, evento: EventoDevolucao) -> None:
         self._email.enviar(
-            evento.id_membro,
+            evento.email_membro,  # o dado vem no evento (modelo push)
             f"Devolução do livro {evento.id_livro} confirmada em {evento.devolvido_em}.",
         )

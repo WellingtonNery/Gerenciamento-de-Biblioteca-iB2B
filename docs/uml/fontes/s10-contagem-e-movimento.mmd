@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant O as OrganizadorDoAcervo
+    participant U as Unidade
+    participant A as Seção A
+    participant B as Seção B
+    participant I as Item L1
+    O->>U: contar_livros()
+    U->>A: contar_livros() = 3
+    U->>B: contar_livros() = 2
+    U-->>O: 5
+    O->>A: remover(I)
+    O->>B: adicionar(I)
+    Note over B: recusa ciclo e livro já presente, em erro, volta para A
+    Note over I: Livro e Movimentacao não são tocados

@@ -1,0 +1,13 @@
+stateDiagram-v2
+    [*] --> LIVRE
+    LIVRE --> RESERVADO: reservar(membro) / reservante = membro
+    RESERVADO --> EMPRESTADO: emprestar(membro, hoje) [membro == reservante] / vencimento = hoje + 30, tomador = reservante, reservante = nulo
+    EMPRESTADO --> RENOVADO: renovar() [numRenovacoes < 2] / vencimento += 30, numRenovacoes++
+    RENOVADO --> RENOVADO: renovar() [numRenovacoes < 2] / vencimento += 30, numRenovacoes++
+    EMPRESTADO --> DEVOLVIDO: devolver()
+    RENOVADO --> DEVOLVIDO: devolver()
+    DEVOLVIDO --> LIVRE: aprovarInspecao() / limparCiclo()
+    DEVOLVIDO --> REPARANDO: enviarParaReparo()
+    REPARANDO --> LIVRE: concluirReparo() / limparCiclo()
+    REPARANDO --> INCINERADO: registrarLaudoIrrecuperavel()
+    INCINERADO --> [*]

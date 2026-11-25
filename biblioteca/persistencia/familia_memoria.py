@@ -13,12 +13,14 @@ from __future__ import annotations
 
 import copy
 
-from biblioteca.dominio.modelos import Emprestimo, Livro, Membro
+from biblioteca.dominio.modelos import Atendente, Emprestimo, Livro, Membro, Pessoa
 from biblioteca.persistencia.contratos import (
     FabricaDePersistencia,
+    RepositorioAtendentes,
     RepositorioLivros,
     RepositorioMembros,
     RepositorioMovimentacao,
+    RepositorioPessoas,
     UnidadeDeTrabalho,
 )
 from biblioteca.persistencia.excecoes import (
@@ -35,6 +37,8 @@ class BaseEmMemoria:
         self.livros: dict[str, Livro] = {}
         self.membros: dict[str, Membro] = {}
         self.emprestimos: dict[str, Emprestimo] = {}
+        self.pessoas: dict[str, Pessoa] = {}
+        self.atendentes: dict[str, Atendente] = {}
 
     def _capturar(self) -> dict:
         """Cópia profunda do estado atual (os estados do Livro são
@@ -44,6 +48,8 @@ class BaseEmMemoria:
                 "livros": self.livros,
                 "membros": self.membros,
                 "emprestimos": self.emprestimos,
+                "pessoas": self.pessoas,
+                "atendentes": self.atendentes,
             }
         )
 
@@ -51,6 +57,8 @@ class BaseEmMemoria:
         self.livros = snapshot["livros"]
         self.membros = snapshot["membros"]
         self.emprestimos = snapshot["emprestimos"]
+        self.pessoas = snapshot["pessoas"]
+        self.atendentes = snapshot["atendentes"]
 
 
 class UnidadeDeTrabalhoEmMemoria(UnidadeDeTrabalho):
@@ -122,6 +130,22 @@ class RepositorioMovimentacaoEmMemoria(_RepositorioEmMemoria, RepositorioMovimen
         return [e for e in self._base.emprestimos.values() if e.id_livro == id_livro]
 
 
+class RepositorioPessoasEmMemoria(_RepositorioEmMemoria, RepositorioPessoas):
+    def buscar(self, id_pessoa: str) -> Pessoa | None:
+        return self._base.pessoas.get(id_pessoa)
+
+    def salvar(self, pessoa: Pessoa) -> None:
+        self._base.pessoas[pessoa.id] = pessoa
+
+
+class RepositorioAtendentesEmMemoria(_RepositorioEmMemoria, RepositorioAtendentes):
+    def buscar(self, id_atendente: str) -> Atendente | None:
+        return self._base.atendentes.get(id_atendente)
+
+    def salvar(self, atendente: Atendente) -> None:
+        self._base.atendentes[atendente.id] = atendente
+
+
 class FabricaEmMemoria(FabricaDePersistencia):
     def __init__(self, base: BaseEmMemoria | None = None) -> None:
         self._base = base if base is not None else BaseEmMemoria()
@@ -139,3 +163,11 @@ class FabricaEmMemoria(FabricaDePersistencia):
         self, uow: UnidadeDeTrabalho
     ) -> RepositorioMovimentacaoEmMemoria:
         return RepositorioMovimentacaoEmMemoria(uow)
+
+    def criar_repositorio_pessoas(self, uow: UnidadeDeTrabalho) -> RepositorioPessoasEmMemoria:
+        return RepositorioPessoasEmMemoria(uow)
+
+    def criar_repositorio_atendentes(
+        self, uow: UnidadeDeTrabalho
+    ) -> RepositorioAtendentesEmMemoria:
+        return RepositorioAtendentesEmMemoria(uow)

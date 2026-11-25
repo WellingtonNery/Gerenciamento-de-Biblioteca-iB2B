@@ -333,6 +333,101 @@ Formato de cada entrada: data, ferramenta, pedido, o que foi produzido (arquivo 
 
 ---
 
+### Pedido 15: tutorial de execução do sistema
+
+**Pedido:** "me faça um tutorial de como executar o sistema."
+
+**Onde ficou:** `C:\Projetos\Claude\Gerenciamento de Biblioteca iB2B\COMO-EXECUTAR.pdf` (5 páginas), no mesmo formato dos PDFs de explicação.
+
+**Conteúdo:** perfis TESTE e PRODUCAO; ativação do `.venv` no PowerShell do PyCharm; `pip install -r requirements.txt`; `pytest` (esperado: 73 passed); `.env` a partir do `.env.example`; criação do banco pelo `schema.sql` (Workbench, PowerShell com `Get-Content` ou cmd); `python run.py`; roteiro da página de demonstração com os 13 botões e o padrão de cada um; cenários de recusa para a apresentação; teste opcional do MySQL; tabela de problemas comuns; resumo para o dia da entrega.
+
+**Verificado no código antes de escrever:** comandos e versões do `requirements.txt`, `run.py` e `config.py` (leitura do `.env`), rotas do `app.py`, formulários do `pagina.py`, laudos aceitos pela fachada (`aprovado`, `reparo`, `reparo_concluido`, `irrecuperavel`) e limite de 2 renovações em `regras.py`.
+
+**Observações incluídas no tutorial por terem saído da leitura do código:**
+- No PowerShell o operador `<` não existe, por isso o comando do README (`mysql ... < schema.sql`) só funciona no cmd.
+- O cadastro de pessoas (`RegistroDePessoas`) fica só em memória, mesmo no perfil PRODUCAO (o schema não tem tabela de pessoas). Depois de reiniciar o servidor, é preciso cadastrar a pessoa de novo antes de cadastrar um membro.
+- A devolução com atraso não pode ser mostrada pela página sem esperar o prazo; ela é demonstrada pelo teste `test_web_devolucao_atrasada_emite_multa_pelo_banco_configurado`.
+
+**Ocorrência:** ao abrir este registro no PC, a entrada do Pedido 14 tinha sumido. A causa foi identificada no Pedido 16: a gravação feita pelo assistente enviou uma cópia desatualizada do arquivo (a nova versão ainda não tinha sido sincronizada). A hipótese inicial, de que o editor tivesse salvado por cima, estava errada.
+
+---
+
+## 23/11/2026, Claude (claude.ai), revisão sob duas óticas
+
+### Pedido 16: revisão do projeto inteiro (professor e arquiteto) e pergunta sobre site público
+
+**Pedido:** montar uma ótica com tudo o que o professor pede e outra com os do's e don'ts de um arquiteto de software (com pesquisa), revisar o projeto sob cada uma e dizer se está suficiente para passar ao estudo e à apresentação; e responder se existe um site público para o membro emprestar.
+
+**Onde ficou:** `C:\Projetos\Claude\Gerenciamento de Biblioteca iB2B\PARECER-REVISAO.pdf` (8 páginas, com fontes).
+
+**Como foi feito:**
+- Ótica do professor: o enunciado (`Trabalho_Implementacao_GoF_Biblioteca.pdf`) foi lido inteiro e cada exigência virou uma linha de verificação (requisitos técnicos, entregáveis, demonstração e os dez requisitos com seus cenários).
+- Ótica do arquiteto: pesquisa em Microsoft (princípios de arquitetura), Clean Architecture, Fowler (ADR e pirâmide de testes), Twelve-Factor, OWASP Top 10 2025 e textos sobre excesso de padrões.
+- Cada achado foi conferido no código, não suposto: a suíte foi rodada (73 aprovados, 3 pulados); o caso do R10 foi reproduzido em script (mesmo id de livro em duas seções é aceito e conta 2); importações do pacote `dominio` checadas (só importa a si mesmo); pasta `docs/uml` conferida no PC (vazia).
+
+**Veredito:** pode passar para estudo e apresentação. Ótica do professor: sim, com três bloqueantes fora do código de domínio (autorização do Python por escrito, UML no Astah, demonstração do atraso e da multa pela interface). Ótica do arquiteto: sim; estrutura sólida para projeto acadêmico, com pontos fracos de protótipo listados como material de arguição.
+
+**Lacunas importantes apontadas no código (não corrigidas, decisão da equipe):** R4 não remove explicitamente a reserva ativa na efetivação; R7 sem cadastro de Atendente e README afirmando `iAtendente` preservada; R8 com cenário de produção só nos testes MySQL nunca executados; R10 aceita o mesmo livro em dois grupos por itens diferentes.
+
+**Site público:** não existe. Há um único site (a página de demonstração); TESTE e PRODUCAO são o mesmo site com persistência diferente. O enunciado não exige portal público.
+
+**Ocorrência:** ao conferir o registro no PC, a entrada do Pedido 15 também não estava lá. A investigação mostrou que as gravações anteriores enviaram uma cópia desatualizada do arquivo. A partir deste pedido, o registro é gravado a partir de um arquivo novo e conferido relendo a cópia do PC depois de gravar.
+
+---
+
+### Pedido 17: corrigir no projeto tudo o que o parecer apontou
+
+**Pedido:** "corrija tudo isso no root, não precisa criar um site público, era apenas uma pergunta."
+
+**Aceito pela equipe e feito no projeto oficial.** Resultado: 94 testes aprovados e 3 pulados (MySQL real, opcionais); fluxo completo conferido num navegador real (Chromium, via Playwright) com a página de demonstração, inclusive devolução atrasada com multa de R$ 3,00.
+
+**Lacunas do enunciado (ótica do professor):**
+- **Atraso e multa pela interface:** criado `circulacao/relogio.py` (`RelogioDaCirculacao`). A fachada recebe a função `hoje` pelo construtor em vez de chamar `date.today()`; o `Livro.emprestar` e o estado `Reservado` recebem a data. Rota `/admin/relogio` e botões "Avançar o relógio" (63 dias) e "Voltar o relógio ao normal" na página. Nenhuma regra de prazo ou multa mudou.
+- **R4, remover a reserva ativa:** `Livro` ganhou `tomador`; `Reservado.emprestar` passa o reservante para tomador e zera a reserva ativa. A devolução usa o tomador. MySQL: coluna `tomador_id` com chave estrangeira.
+- **R7, Atendente:** entidade `Atendente`, `CadastroDeAtendente` (mesmo gancho de Pessoa), rota `/atendentes` e formulário na página. `Pessoa` passou para `dominio/modelos.py` e virou produto da família do R8 (`RepositorioPessoas`, `RepositorioAtendentes` nas duas famílias; tabelas `pessoas` e `atendentes` com chave estrangeira). O `RegistroDePessoas` em memória foi removido.
+- **R8, cenário de produção:** novo teste com conector MySQL simulado (módulo falso em `sys.modules`) prova uma conexão, todos os comandos por ela e um único COMMIT, na suíte principal.
+- **R10, livro em dois grupos:** `GrupoDoAcervo.adicionar` recusa ids de livro já presentes na árvore (procura a partir da raiz).
+- **R6 e R9:** testes do "acrescenta apenas 30 dias" (vencimento) e do "cache antigo não autoriza reserva" (ponta a ponta).
+- **Interface chama apenas tratadores:** criados `TratadorDeCadastro` (`cadastros/tratador.py`), `TratadorDeConsulta` (`consulta/tratador.py`) e `TratadorDeAdministracao` (`administracao/tratador.py`); o `app.py` foi reescrito e não monta mais transações nem chama serviços diretamente.
+- **UML:** `docs/uml/uml-referencia.pdf` gerado do código (máquina de estados, classes de cada padrão, sequência de cada cenário) com fontes Mermaid em `docs/uml/fontes/`. Os `.asta` continuam com a equipe (o Astah não é gerável daqui).
+- **Não resolvível pelo assistente:** autorização do professor para usar Python.
+
+**Pontos fracos de arquitetura (ótica do arquiteto):**
+- HTTP pelo código do `Resultado` (campo `codigo`: OK, REGRA, NAO_ENCONTRADO, ERRO_INTERNO) e não pelo texto da mensagem; `RecursoNaoEncontradoException` como base das exceções de "não encontrado"; falha técnica agora responde 500.
+- Configuração validada na partida (`ler_escolha`, `ler_numero`, `ler_ligado` em `web/config.py`); `BANCO` inválido interrompe a aplicação.
+- `ADMIN_TOKEN` opcional protege `/admin/*` (cabeçalho `X-Admin-Token`, comparação com `hmac.compare_digest`).
+- `run.py`: `debug` só com `DEBUG=1`; perfil TESTE com `threaded=False`; log configurado.
+- Log nas falhas de cache, métrica, ouvinte, executor e tratadores.
+- Dependência circular removida: `OuvinteMulta` foi para `financeiro/multa/ouvinte.py`. Novo `tests/test_arquitetura.py` verifica as regras de dependência.
+- E-mail vai para o endereço que vem no evento (`email_membro`).
+- `desfazer_em_seguranca` não mascara o erro original quando o COMMIT falha; erros do driver MySQL viram `ErroDePersistencia`.
+- Upserts com alias de linha (`AS novo`) no lugar de `VALUES()`; exige MySQL 8.0.19+.
+- Livro novo invalida o cache da consulta; `MontadorDeConsulta.cache` substitui a busca pelo atributo interno.
+- `reprocessar_falhas()` no publicador e rota/botão para reprocessar reações.
+- Testes web isolados do `.env` da máquina (antes, um `.env` com `PERFIL=TESTE` faria o teste de perfil ausente falhar).
+
+**Mantido de propósito (documentado):** Command em transações separadas da operação (a recusa precisa ficar gravada mesmo quando a operação é desfeita); fila de reações em memória.
+
+**Atenção para quem já criou o banco:** o schema mudou; rodar `DROP DATABASE biblioteca;` e o `schema.sql` de novo.
+
+**Documentação atualizada:** README, `docs/rastreabilidade.md` (com tabela das mudanças), `docs/guia-arguicao.md`, `.env.example`, os 68 PDFs de explicação (blocos remapeados para as linhas novas, seis documentos novos) e o tutorial `COMO-EXECUTAR.pdf`. Verificação do gerador: todas as linhas de código cobertas, nenhum travessão.
+
+---
+
+## 25/11/2026, Claude (claude.ai), ajuste no README
+
+### Pedido 18: registrar no README que o uso de LLM foi pedido pelo professor
+
+**Pedido:** "especifique no readme que o professor pediu com todas as letras pra gente fazer um trabalho usando LLM".
+
+**Contexto:** o enunciado escrito diz apenas que o uso de LLM é livre; a orientação de usar LLM foi dada pelo professor em sala, segundo a equipe. O README só reproduzia o texto do enunciado.
+
+**O que foi feito:** a primeira frase da seção "Uso de LLMs" do `README.md` passou a dizer que o uso de LLM foi uma exigência do professor, orientada explicitamente em sala, com o sistema implementado a partir dos modelos UML da equipe; em seguida, o complemento do enunciado (uso livre, responsabilidade da equipe, todo código explicável por qualquer integrante). A tabela de ferramentas não mudou.
+
+**Decisão sobre o registro no GitHub (discutida, sem alteração de arquivos):** o `REGISTRO_LLM.md` já é rastreado pelo Git desde o commit "Adiciona versão final" (23/11). Recomendação dada: mantê-lo e, depois da apresentação, avaliar movê-lo para `docs/`.
+
+---
+
 ## Sessões anteriores (outra conta, resumo)
 
 - 13/11/2026: análise do zip inicial (esqueleto), definição da estrutura de pastas, criação do README.md provisório com equipe, tabela de requisitos, decisões por padrão e instruções de execução. Orientações sobre requirements.txt, .gitignore, venv e integração do Flask.

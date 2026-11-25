@@ -1,0 +1,29 @@
+classDiagram
+    direction LR
+    class ComponenteDoAcervo {
+      <<Component>>
+      +nome
+      +pai: GrupoDoAcervo
+      +contar_livros() int
+      +listar_ids() list
+    }
+    class ItemDoAcervo {
+      <<Leaf>>
+      +id_livro
+    }
+    class GrupoDoAcervo {
+      <<Composite>>
+      +tipo: UNIDADE | SECAO | SUBSECAO
+      +adicionar(componente)
+      +remover(componente)
+      +filhos
+    }
+    ComponenteDoAcervo <|-- ItemDoAcervo
+    ComponenteDoAcervo <|-- GrupoDoAcervo
+    GrupoDoAcervo o--> "*" ComponenteDoAcervo : filhos
+    class OrganizadorDoAcervo {
+      <<Client>>
+      +mover(componente, destino)
+    }
+    OrganizadorDoAcervo --> GrupoDoAcervo
+    note for GrupoDoAcervo "Recusa: ciclo, componente com pai, livro já presente na árvore, grupo com filhos na remoção"

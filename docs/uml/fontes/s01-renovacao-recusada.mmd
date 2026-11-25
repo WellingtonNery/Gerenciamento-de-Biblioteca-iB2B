@@ -1,0 +1,17 @@
+sequenceDiagram
+    actor Atendente
+    participant T as TratadorDeEmprestimo
+    participant E as ExecutorDeSolicitacoes
+    participant F as ServicoDeCirculacao
+    participant L as Livro
+    participant S as Renovado (estado)
+    Atendente->>T: renovar(l1) [3ª vez]
+    T->>E: submeter(SolicitacaoDeRenovacao)
+    E->>F: renovar(l1)
+    F->>L: renovar()
+    L->>S: renovar(livro)
+    S-->>L: RenovacaoNegadaException [numRenovacoes = 2]
+    Note over S: guarda avaliada antes de mexer no vencimento
+    F->>F: desfazer()
+    E-->>T: Resultado.recusado (gravado para reenvios)
+    T-->>Atendente: 409

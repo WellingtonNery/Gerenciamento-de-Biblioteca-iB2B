@@ -8,6 +8,7 @@ desfaz a devolução (o publicador isola cada um).
 
 from __future__ import annotations
 
+import logging
 import uuid
 
 from biblioteca.circulacao.eventos.evento import EventoDevolucao
@@ -16,6 +17,8 @@ from biblioteca.circulacao.fachada import ICirculacao
 from biblioteca.dominio.excecoes import ErroDeDominio
 from biblioteca.dominio.resultado import Resultado
 from biblioteca.persistencia.excecoes import ErroDePersistencia
+
+_log = logging.getLogger(__name__)
 
 
 class TratadorDeDevolucao:
@@ -32,9 +35,10 @@ class TratadorDeDevolucao:
         try:
             comprovante = self._circulacao.devolver(id_livro)
         except ErroDeDominio as erro:
-            return Resultado.recusado(str(erro))
+            return Resultado.da_recusa(erro)
         except ErroDePersistencia:
-            return Resultado.recusado("erro interno de circulação")
+            _log.exception("falha técnica na devolução")
+            return Resultado.erro_interno("erro interno de circulação")
 
         if self._publicador is not None:  # publicar() após o commit (R5)
             self._publicador.publicar(
@@ -44,6 +48,7 @@ class TratadorDeDevolucao:
                     id_membro=comprovante.id_membro,
                     vencimento=comprovante.vencimento,
                     devolvido_em=comprovante.devolvido_em,
+                    email_membro=comprovante.email_membro,
                 )
             )
 
@@ -60,7 +65,10 @@ class TratadorDeDevolucao:
         try:
             self._circulacao.registrar_inspecao(id_livro, laudo)
             return Resultado.ok("inspeção registrada", id_livro=id_livro, laudo=laudo)
-        except (ErroDeDominio, ValueError) as erro:
+        except ErroDeDominio as erro:
+            return Resultado.da_recusa(erro)
+        except ValueError as erro:  # laudo desconhecido
             return Resultado.recusado(str(erro))
         except ErroDePersistencia:
-            return Resultado.recusado("erro interno de circulação")
+            _log.exception("falha técnica na inspeção")
+            return Resultado.erro_interno("erro interno de circulação")

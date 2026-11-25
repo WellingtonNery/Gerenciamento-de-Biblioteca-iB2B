@@ -1,9 +1,13 @@
 """Entidades centrais do domínio.
 
 O Livro é o Context do padrão State (R1): mantém os dados do ciclo
-atual (vencimento, num_renovacoes, reservante) e delega cada evento
-ao seu estado corrente. Quem decide o que é válido é o estado, nunca
-um if/elif de situação espalhado pelo código.
+atual (vencimento, num_renovacoes, reservante, tomador) e delega cada
+evento ao seu estado corrente. Quem decide o que é válido é o estado,
+nunca um if/elif de situação espalhado pelo código.
+
+Pessoa, Membro e Atendente são os papéis de cadastro do R7: Membro
+faz o papel de Estudante do modelo da disciplina, e Membro e
+Atendente exigem uma Pessoa com o mesmo id.
 """
 
 from __future__ import annotations
@@ -21,13 +25,31 @@ from biblioteca.dominio.regras import (  # noqa: F401 (reexportadas)
 from biblioteca.dominio.situacao import Situacao
 
 
+@dataclass(frozen=True)
+class Pessoa:
+    """Cadastro básico (iPessoa): pré-requisito de Membro e Atendente."""
+
+    id: str
+    nome: str
+
+
 @dataclass
 class Membro:
-    """Pessoa habilitada a reservar e retirar livros."""
+    """Pessoa habilitada a reservar e retirar livros (papel Estudante
+    do modelo da disciplina)."""
 
     id: str
     nome: str
     email: str
+
+
+@dataclass(frozen=True)
+class Atendente:
+    """Pessoa que opera o balcão da biblioteca (iAtendente)."""
+
+    id: str
+    nome: str
+    matricula: str
 
 
 @dataclass
@@ -39,7 +61,8 @@ class Livro:
     autor: str
     vencimento: date | None = None
     num_renovacoes: int = 0
-    reservante: Membro | None = None
+    reservante: Membro | None = None  # reserva ativa (até a retirada)
+    tomador: Membro | None = None  # quem está com o livro emprestado
     _estado: EstadoLivro = field(
         default_factory=lambda: concretos.Livre.INSTANCIA, repr=False
     )
@@ -49,8 +72,9 @@ class Livro:
     def reservar(self, membro: Membro) -> None:
         self._estado.reservar(self, membro)
 
-    def emprestar(self, membro: Membro) -> None:
-        self._estado.emprestar(self, membro)
+    def emprestar(self, membro: Membro, hoje: date | None = None) -> None:
+        """hoje vem do relógio da aplicação; sem ele, a data do sistema."""
+        self._estado.emprestar(self, membro, hoje or date.today())
 
     def renovar(self) -> None:
         self._estado.renovar(self)
@@ -79,8 +103,8 @@ class Livro:
     def _mudar_para(self, novo_estado: EstadoLivro) -> None:
         self._estado = novo_estado
 
-    def _definir_vencimento_inicial(self) -> None:
-        self.vencimento = date.today() + timedelta(days=PRAZO_EMPRESTIMO_DIAS)
+    def _definir_vencimento_inicial(self, hoje: date) -> None:
+        self.vencimento = hoje + timedelta(days=PRAZO_EMPRESTIMO_DIAS)
 
     def _prorrogar(self, dias: int) -> None:
         assert self.vencimento is not None
@@ -90,6 +114,7 @@ class Livro:
         """Prepara o exemplar para um novo ciclo de circulação."""
         self.num_renovacoes = 0
         self.reservante = None
+        self.tomador = None
         self.vencimento = None
 
 

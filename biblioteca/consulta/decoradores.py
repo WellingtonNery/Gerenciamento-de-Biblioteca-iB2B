@@ -12,9 +12,12 @@ registrar métrica nunca derruba a consulta.
 
 from __future__ import annotations
 
+import logging
 import time
 
 from biblioteca.consulta.contrato import ConsultaAcervo, Criterio, MetadadosLivro
+
+_log = logging.getLogger(__name__)
 
 
 class Relogio:
@@ -64,7 +67,8 @@ class DecoradorDeMedicao(DecoradorDeConsulta):
             try:
                 self._metricas.registrar(self._relogio.agora() - inicio)
             except Exception:
-                pass  # métrica nunca derruba a consulta
+                _log.warning("falha ao registrar métrica da consulta", exc_info=True)
+                # métrica nunca derruba a consulta
 
 
 class DecoradorDeCache(DecoradorDeConsulta):
@@ -92,6 +96,7 @@ class DecoradorDeCache(DecoradorDeConsulta):
                     return list(lista)
         except Exception:
             # cache com erro: loga e segue direto à fonte, sem cache
+            _log.warning("cache da consulta com erro; indo direto à fonte", exc_info=True)
             return self._interno.buscar_metadados(criterio)
 
         self.perdas += 1

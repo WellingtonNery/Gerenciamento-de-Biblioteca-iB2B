@@ -1,7 +1,8 @@
 """Página única de demonstração (roteiro dos 5 minutos).
 
 Só apresentação: cada botão chama a API via fetch e mostra o JSON
-devolvido. Nenhuma regra aqui.
+devolvido. Nenhuma regra aqui. O formulário "Avançar o relógio"
+permite mostrar pela interface a devolução atrasada e a multa.
 """
 
 PAGINA = """<!doctype html>
@@ -44,6 +45,9 @@ PAGINA = """<!doctype html>
     <form data-url="/membros"><input name="id" placeholder="id membro" value="p1">
       <input name="nome" placeholder="nome" value="Ana">
       <input name="email" placeholder="e-mail" value="ana@x.com"><button>Membro</button></form>
+    <form data-url="/atendentes"><input name="id" placeholder="id atendente" value="p2">
+      <input name="nome" placeholder="nome" value="Beto">
+      <input name="matricula" placeholder="matrícula" value="A-100"><button>Atendente</button></form>
     <form data-url="/livros"><input name="id" placeholder="id livro" value="l1">
       <input name="titulo" placeholder="título" value="Dom Casmurro">
       <input name="autor" placeholder="autor" value="Machado de Assis"><button>Livro</button></form>
@@ -58,6 +62,7 @@ PAGINA = """<!doctype html>
     <form data-url="/livros/{id}/emprestar"><input name="id" value="l1">
       <input name="id_membro" value="p1"><button>Emprestar</button></form>
     <form data-url="/livros/{id}/renovar"><input name="id" value="l1">
+      <input name="id_membro" placeholder="id membro" value="p1">
       <input name="id_solicitacao" placeholder="id solicitação (opcional)">
       <button>Renovar</button></form>
     <form data-url="/livros/{id}/devolver"><input name="id" value="l1"><button>Devolver</button></form>
@@ -70,15 +75,27 @@ PAGINA = """<!doctype html>
   </section>
 
   <section>
-    <h2>Consulta (R9) e administração (R2)</h2>
+    <h2>Consulta (R9)</h2>
     <form data-url="/consulta" data-metodo="GET"><input name="termo" placeholder="termo" value="dom">
       <button>Consultar catálogo</button></form>
-    <form data-url="/admin/simulacao" data-metodo="GET"><input name="dias" value="5">
+    <form data-url="/metricas" data-metodo="GET"><button>Métricas e indicadores</button></form>
+  </section>
+  <section>
+    <h2>Administração (R2, R5 e relógio da demonstração)</h2>
+    {% if admin_protegido %}
+    <p class="meta">Rotas protegidas: informe o token de administração.
+      <input id="token" type="password" placeholder="ADMIN_TOKEN"></p>
+    {% endif %}
+    <form data-url="/admin/simulacao" data-metodo="GET" data-admin><input name="dias" value="5">
       <button>Simular multa</button></form>
-    <form data-url="/admin/politica"><select name="id"><option>ORIGINAL</option>
+    <form data-url="/admin/politica" data-admin><select name="id"><option>ORIGINAL</option>
       <option>TETO</option><option>TOLERANCIA</option></select>
       <button>Trocar política</button></form>
-    <form data-url="/metricas" data-metodo="GET"><button>Métricas e indicadores</button></form>
+    <form data-url="/admin/relogio" data-admin><input name="avancar_dias" value="63" title="63 = 30 do empréstimo + 30 de uma renovação + 3 de atraso">
+      <button>Avançar o relógio (dias)</button></form>
+    <form data-url="/admin/relogio" data-admin><input type="hidden" name="voltar_ao_normal" value="1">
+      <button>Voltar o relógio ao normal</button></form>
+    <form data-url="/admin/reprocessar-falhas" data-admin><button>Reprocessar reações que falharam</button></form>
   </section>
 
   <section>
@@ -95,14 +112,16 @@ document.querySelectorAll("form").forEach(form => {
     const dados = Object.fromEntries(new FormData(form).entries());
     let url = form.dataset.url.replace("{id}", encodeURIComponent(dados.id ?? ""));
     const metodo = form.dataset.metodo || "POST";
-    let opcoes = { method: metodo };
+    let opcoes = { method: metodo, headers: {} };
+    const token = document.getElementById("token");
+    if ("admin" in form.dataset && token) opcoes.headers["X-Admin-Token"] = token.value;
     if (metodo === "GET") {
       const params = new URLSearchParams(dados);
       params.delete("id");
       const texto = params.toString();
       if (texto) url += "?" + texto;
     } else {
-      opcoes.headers = { "Content-Type": "application/json" };
+      opcoes.headers["Content-Type"] = "application/json";
       opcoes.body = JSON.stringify(dados);
     }
     try {

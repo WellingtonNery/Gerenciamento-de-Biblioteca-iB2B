@@ -1,0 +1,18 @@
+sequenceDiagram
+    actor App
+    participant T as TratadorDeEmprestimo
+    participant E as ExecutorDeSolicitacoes
+    participant R as RegistroDeSolicitacoes
+    participant S as SolicitacaoDeRenovacao
+    App->>T: renovar(l1, id=S42)
+    T->>E: submeter(S)
+    E->>R: reservar_execucao(S42)
+    R-->>E: true
+    E->>S: executar()
+    E->>R: concluir(S42, resultado)
+    App->>T: renovar(l1, id=S42) [reenvio]
+    T->>E: submeter(S)
+    E->>R: reservar_execucao(S42)
+    R-->>E: false
+    E->>R: resultado_de(S42)
+    E-->>App: mesmo resultado (só +30 dias)

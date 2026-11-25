@@ -1,0 +1,31 @@
+classDiagram
+    direction LR
+    class ConsultaAcervo {
+      <<Component>>
+      +buscar_metadados(criterio) list~MetadadosLivro~
+    }
+    class ConsultaAcervoBasica {
+      <<ConcreteComponent>>
+    }
+    class DecoradorDeConsulta {
+      <<Decorator>>
+      -_interno: ConsultaAcervo
+    }
+    class DecoradorDeMedicao {
+      <<ConcreteDecorator>>
+    }
+    class DecoradorDeCache {
+      <<ConcreteDecorator>>
+      +invalidar()
+    }
+    class MetadadosLivro {
+      +id
+      +titulo
+    }
+    ConsultaAcervo <|-- ConsultaAcervoBasica
+    ConsultaAcervo <|-- DecoradorDeConsulta
+    DecoradorDeConsulta o--> ConsultaAcervo : _interno
+    DecoradorDeConsulta <|-- DecoradorDeMedicao
+    DecoradorDeConsulta <|-- DecoradorDeCache
+    MontadorDeConsulta ..> ConsultaAcervo : monta a cadeia pela configuração
+    TratadorDeConsulta --> ConsultaAcervo

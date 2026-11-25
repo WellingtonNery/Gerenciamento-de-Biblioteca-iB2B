@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant O as OuvinteMulta
+    participant M as ServicoDeMulta
+    participant C as ConfiguracaoAdministrativa
+    participant P as PoliticaDeMulta (vigente)
+    participant G as GatewayDeCobranca
+    O->>M: gerar_multa(evento) [dias_atraso = 5]
+    M->>C: vigente()
+    C-->>M: MultaDiaria ou MultaComTolerancia
+    M->>P: calcular(5)
+    P-->>M: 5,00 (ORIGINAL) ou 3,00 (TOLERANCIA)
+    M->>M: Multa(valor, politica_aplicada)
+    M->>G: emitir_boleto(solicitacao)

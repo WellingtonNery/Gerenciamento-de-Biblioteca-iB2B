@@ -2,14 +2,16 @@
 
 from biblioteca.cadastros.base import StatusCadastro
 from biblioteca.cadastros.concretos import (
+    CadastroDeAtendente,
     CadastroDeLivro,
     CadastroDeMembro,
     CadastroDePessoa,
+    DadosAtendente,
     DadosLivro,
     DadosMembro,
     DadosPessoa,
-    RegistroDePessoas,
 )
+from biblioteca.cadastros.tratador import TratadorDeCadastro
 from biblioteca.persistencia.familia_memoria import FabricaEmMemoria
 
 
@@ -18,15 +20,18 @@ def montar():
     uow = fabrica.criar_unidade_de_trabalho()
     livros = fabrica.criar_repositorio_livros(uow)
     membros = fabrica.criar_repositorio_membros(uow)
-    pessoas = RegistroDePessoas()
+    pessoas = fabrica.criar_repositorio_pessoas(uow)
+    atendentes = fabrica.criar_repositorio_atendentes(uow)
     return {
         "uow": uow,
         "livros": livros,
         "membros": membros,
         "pessoas": pessoas,
+        "atendentes": atendentes,
         "cadastro_pessoa": CadastroDePessoa(pessoas),
         "cadastro_livro": CadastroDeLivro(livros),
         "cadastro_membro": CadastroDeMembro(membros, pessoas),
+        "cadastro_atendente": CadastroDeAtendente(atendentes, pessoas),
     }
 
 
@@ -83,9 +88,50 @@ def test_R07_gancho_satisfeito_cria_o_membro():
     assert ambiente["membros"].buscar("p1") is not None
 
 
+def test_R07_estudante_duplicado_devolve_o_cadastro_existente():
+    """Cenário do enunciado: incluir um estudante (Membro) duplicado
+    devolve o existente, sem regravar."""
+    ambiente = montar()
+    ambiente["cadastro_pessoa"].incluir(DadosPessoa(id="p1", nome="Maria"))
+    ambiente["cadastro_membro"].incluir(DadosMembro(id="p1", nome="Maria", email="m@x.com"))
+    repetido = ambiente["cadastro_membro"].incluir(
+        DadosMembro(id="p1", nome="Outra", email="outra@x.com")
+    )
+    assert repetido.status is StatusCadastro.EXISTENTE
+    assert ambiente["membros"].buscar("p1").nome == "Maria"
+
+
+def test_R07_atendente_usa_o_mesmo_gancho_de_pessoa():
+    ambiente = montar()
+    sem_pessoa = ambiente["cadastro_atendente"].incluir(
+        DadosAtendente(id="p9", nome="Beto", matricula="A-1")
+    )
+    assert sem_pessoa.status is StatusCadastro.RECUSADO
+    assert ambiente["atendentes"].buscar("p9") is None  # nada gravado
+
+    ambiente["cadastro_pessoa"].incluir(DadosPessoa(id="p9", nome="Beto"))
+    criado = ambiente["cadastro_atendente"].incluir(
+        DadosAtendente(id="p9", nome="Beto", matricula="A-1")
+    )
+    assert criado.status is StatusCadastro.CRIADO
+    assert ambiente["atendentes"].buscar("p9").matricula == "A-1"
+
+
+def test_R07_tratador_falha_de_pre_requisito_nao_deixa_gravacao_parcial():
+    """Pelo tratador (o que a interface usa): a recusa desfaz a unidade
+    de trabalho e nenhuma tabela recebe escrita."""
+    fabrica = FabricaEmMemoria()
+    tratador = TratadorDeCadastro(fabrica)
+    resultado = tratador.incluir_membro("999", "Maria", "maria@x.com")
+    assert not resultado.sucesso and "não cadastrada" in resultado.mensagem
+
+    uow = fabrica.criar_unidade_de_trabalho()
+    assert fabrica.criar_repositorio_membros(uow).buscar("999") is None
+    assert fabrica.criar_repositorio_pessoas(uow).buscar("999") is None
+
+
 def test_R07_a_ordem_dos_passos_mora_somente_no_metodo_modelo():
     """incluir() é o mesmo objeto de código para todos os cadastros
     concretos (nenhum o sobrescreve)."""
-    assert "incluir" not in CadastroDeLivro.__dict__
-    assert "incluir" not in CadastroDeMembro.__dict__
-    assert "incluir" not in CadastroDePessoa.__dict__
+    for cadastro in (CadastroDeLivro, CadastroDeMembro, CadastroDePessoa, CadastroDeAtendente):
+        assert "incluir" not in cadastro.__dict__

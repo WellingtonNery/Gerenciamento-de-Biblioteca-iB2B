@@ -34,13 +34,15 @@ class MontadorDeConsulta:
     ) -> None:
         self.metricas = metricas or RegistroDeMetricas()
         self._relogio = relogio
+        self.cache: DecoradorDeCache | None = None  # exposto para métricas e invalidação
 
     def montar(
         self, fabrica: FabricaDePersistencia, config: ConfigConsulta
     ) -> ConsultaAcervo:
         consulta: ConsultaAcervo = ConsultaAcervoBasica(fabrica)
         if config.com_cache:  # cache por dentro da medição (Figura 9.2)
-            consulta = DecoradorDeCache(consulta, config.ttl_segundos, self._relogio)
+            self.cache = DecoradorDeCache(consulta, config.ttl_segundos, self._relogio)
+            consulta = self.cache
         if config.com_medicao:
             consulta = DecoradorDeMedicao(consulta, self.metricas, self._relogio)
         return consulta

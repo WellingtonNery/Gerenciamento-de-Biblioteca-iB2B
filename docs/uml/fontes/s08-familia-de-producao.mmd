@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant App as create_app
+    participant Cfg as ConfiguradorDePersistencia
+    participant F as FabricaMySQL
+    participant U as UnidadeDeTrabalhoMySQL
+    App->>Cfg: fabrica_para(PRODUCAO)
+    Cfg-->>App: FabricaMySQL (escolhida uma vez)
+    App->>F: criar_unidade_de_trabalho()
+    F->>U: abre UMA conexão (autocommit desligado)
+    App->>F: criar_repositorio_livros(U)
+    App->>F: criar_repositorio_movimentacao(U)
+    Note over U: os repositórios escrevem pela mesma conexão
+    App->>U: confirmar() = um único COMMIT

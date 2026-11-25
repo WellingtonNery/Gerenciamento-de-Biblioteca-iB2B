@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant TC as TratadorDeConsulta
+    participant Med as DecoradorDeMedicao
+    participant Cache as DecoradorDeCache
+    participant Bas as ConsultaAcervoBasica
+    participant TE as TratadorDeEmprestimo
+    participant L as Livro (State)
+    TC->>Med: buscar_metadados(dom)
+    Med->>Cache: buscar_metadados(dom)
+    Cache->>Bas: buscar_metadados(dom) [perda]
+    TC->>Med: buscar_metadados(dom) [2ª vez]
+    Med->>Cache: buscar_metadados(dom)
+    Cache-->>Med: do cache [acerto], mesmo assim medido
+    TE->>L: reservar(membro)
+    Note over L: decisão pelo estado atual, nunca pelo cache

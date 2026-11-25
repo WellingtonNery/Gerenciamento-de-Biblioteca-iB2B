@@ -3,19 +3,22 @@
 Papéis GoF:
 - AbstractFactory: FabricaDePersistencia
 - AbstractProduct: UnidadeDeTrabalho, RepositorioLivros,
-  RepositorioMembros, RepositorioMovimentacao
+  RepositorioMembros, RepositorioMovimentacao, RepositorioPessoas,
+  RepositorioAtendentes
 
 As famílias concretas moram em familia_memoria.py (testes) e
-familia_mysql.py (produção, Sprint 6). O serviço de circulação
-depende apenas destes contratos: trocar a família é trocar a
-fábrica escolhida pelo configurador.
+familia_mysql.py (produção). O serviço de circulação e os cadastros
+dependem apenas destes contratos: trocar a família é trocar a
+fábrica escolhida pelo configurador. Pessoas e atendentes também são
+produtos da família, então são gravados no MySQL no perfil de produção.
 """
 
 from __future__ import annotations
 
+import logging
 from abc import ABC, abstractmethod
 
-from biblioteca.dominio.modelos import Emprestimo, Livro, Membro
+from biblioteca.dominio.modelos import Atendente, Emprestimo, Livro, Membro, Pessoa
 
 
 class UnidadeDeTrabalho(ABC):
@@ -29,6 +32,23 @@ class UnidadeDeTrabalho(ABC):
     @abstractmethod
     def desfazer(self) -> None:
         """Descarta todas as escritas feitas desde a criação."""
+
+
+def desfazer_em_seguranca(uow: UnidadeDeTrabalho) -> None:
+    """Desfaz na limpeza de um erro sem esconder o erro original.
+
+    Se a unidade já estiver encerrada (por exemplo, o COMMIT falhou e a
+    conexão foi fechada), o desfazer() lançaria outro erro e mascararia
+    o primeiro; aqui esse segundo erro só é registrado em log.
+    """
+    from biblioteca.persistencia.excecoes import ErroDePersistencia
+
+    try:
+        uow.desfazer()
+    except ErroDePersistencia:
+        logging.getLogger(__name__).warning(
+            "desfazer ignorado: unidade de trabalho já encerrada", exc_info=True
+        )
 
 
 class RepositorioLivros(ABC):
@@ -50,6 +70,24 @@ class RepositorioMembros(ABC):
 
     @abstractmethod
     def salvar(self, membro: Membro) -> None: ...
+
+
+class RepositorioPessoas(ABC):
+    """Papel iPessoa do modelo: o gancho do R7 consulta por aqui."""
+
+    @abstractmethod
+    def buscar(self, id_pessoa: str) -> Pessoa | None: ...
+
+    @abstractmethod
+    def salvar(self, pessoa: Pessoa) -> None: ...
+
+
+class RepositorioAtendentes(ABC):
+    @abstractmethod
+    def buscar(self, id_atendente: str) -> Atendente | None: ...
+
+    @abstractmethod
+    def salvar(self, atendente: Atendente) -> None: ...
 
 
 class RepositorioMovimentacao(ABC):
@@ -83,3 +121,11 @@ class FabricaDePersistencia(ABC):
     def criar_repositorio_movimentacao(
         self, uow: UnidadeDeTrabalho
     ) -> RepositorioMovimentacao: ...
+
+    @abstractmethod
+    def criar_repositorio_pessoas(self, uow: UnidadeDeTrabalho) -> RepositorioPessoas: ...
+
+    @abstractmethod
+    def criar_repositorio_atendentes(
+        self, uow: UnidadeDeTrabalho
+    ) -> RepositorioAtendentes: ...

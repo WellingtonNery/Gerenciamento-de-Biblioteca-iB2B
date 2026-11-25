@@ -21,6 +21,8 @@ from biblioteca.dominio.regras import MAX_RENOVACOES, PRAZO_RENOVACAO_DIAS
 from biblioteca.dominio.situacao import Situacao
 
 if TYPE_CHECKING:
+    from datetime import date
+
     from biblioteca.dominio.modelos import Livro, Membro
 
 
@@ -40,11 +42,13 @@ class Livre(EstadoLivro):
 class Reservado(EstadoLivro):
     INSTANCIA: "Reservado"
 
-    def emprestar(self, livro: "Livro", membro: "Membro") -> None:
+    def emprestar(self, livro: "Livro", membro: "Membro", hoje: "date") -> None:
         if membro is None or livro.reservante is None or membro.id != livro.reservante.id:
             # empréstimo por outro membro que não o reservante: recusa
             raise self._recusa("emprestar")
-        livro._definir_vencimento_inicial()
+        livro._definir_vencimento_inicial(hoje)
+        livro.tomador = livro.reservante  # quem reservou passa a ser o tomador
+        livro.reservante = None  # a reserva ativa é removida (R4)
         livro._mudar_para(Emprestado.INSTANCIA)
 
     def situacao(self) -> Situacao:

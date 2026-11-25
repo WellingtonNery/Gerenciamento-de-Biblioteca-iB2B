@@ -1,8 +1,8 @@
 """EventoDevolucao (R5): objeto de valor imutável, modelo push.
 
-Carrega tudo que os ouvintes precisam (o empréstimo ativo é encerrado
-na devolução, então eles não poderiam consultá-lo depois). dias_atraso
-é em dias corridos, nunca negativo.
+Carrega tudo que os ouvintes precisam, inclusive o e-mail do membro
+(o empréstimo ativo é encerrado na devolução, então eles não poderiam
+consultá-lo depois). dias_atraso é em dias corridos, nunca negativo.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ class EventoDevolucao:
     id_membro: str
     vencimento: date
     devolvido_em: date
+    email_membro: str = ""
     ocorrido_em: datetime = field(
         default_factory=lambda: datetime.now(timezone.utc)
     )

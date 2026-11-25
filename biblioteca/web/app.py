@@ -1,64 +1,65 @@
 """Aplicação web (Flask): composition root + rotas finas.
 
-create_app é o ÚNICO lugar que escolhe a família de persistência
-(R8), monta a fachada (R4), o executor de solicitações (R6), as
-reações à devolução (R5), o financeiro (R2 + R3) e a consulta
-decorada (R9). As rotas recebem a requisição, chamam um tratador ou
-cadastro e traduzem o Resultado em HTTP: nenhuma regra de domínio
+create_app é o ÚNICO lugar que escolhe implementações: a família de
+persistência (R8), a fachada (R4), o executor de solicitações (R6),
+as reações à devolução (R5), o financeiro (R2 + R3), a consulta
+decorada (R9) e os tratadores. As rotas só leem a requisição, chamam
+um tratador e traduzem o Resultado em HTTP: nenhuma regra de domínio
 aqui.
 
-Resultado -> HTTP: sucesso 200; recusa com "não encontrado" 404;
+Resultado -> HTTP, pelo código (nunca pelo texto da mensagem):
+OK 200 (cadastro criado 201); NAO_ENCONTRADO 404; ERRO_INTERNO 500;
 qualquer outra recusa de regra 409.
+
+Se ADMIN_TOKEN estiver definido, as rotas /admin/* exigem o cabeçalho
+X-Admin-Token com esse valor (sem ele, a demonstração fica aberta).
 """
 
 from __future__ import annotations
 
+import hmac
 import os
+from functools import wraps
 
 from flask import Flask, jsonify, render_template_string, request
 
-from biblioteca.cadastros.concretos import (
-    CadastroDeLivro,
-    CadastroDeMembro,
-    CadastroDePessoa,
-    DadosLivro,
-    DadosMembro,
-    DadosPessoa,
-    RegistroDePessoas,
-)
-from biblioteca.cadastros.base import ResultadoCadastro, StatusCadastro
+from biblioteca.administracao.tratador import TratadorDeAdministracao
+from biblioteca.cadastros.tratador import TratadorDeCadastro
 from biblioteca.circulacao.eventos.ouvintes import (
     AgendaDeInspecao,
     OuvinteEmail,
     OuvinteIndicadores,
     OuvinteInspecao,
-    OuvinteMulta,
     PainelDeIndicadores,
     ServicoDeEmail,
 )
 from biblioteca.circulacao.eventos.publicador import PublicadorDeDevolucao
 from biblioteca.circulacao.fachada import ServicoDeCirculacao
+from biblioteca.circulacao.relogio import RelogioDaCirculacao
 from biblioteca.circulacao.solicitacoes.executor import ExecutorDeSolicitacoes
 from biblioteca.circulacao.solicitacoes.registro import RegistroDeSolicitacoesEmMemoria
 from biblioteca.circulacao.tratadores.devolucao import TratadorDeDevolucao
 from biblioteca.circulacao.tratadores.emprestimo import TratadorDeEmprestimo
-from biblioteca.consulta.contrato import Criterio
-from biblioteca.consulta.decoradores import DecoradorDeCache
 from biblioteca.consulta.montador import ConfigConsulta, MontadorDeConsulta
+from biblioteca.consulta.tratador import TratadorDeConsulta
+from biblioteca.dominio import resultado as codigos
 from biblioteca.dominio.resultado import Resultado
 from biblioteca.financeiro.bancos.adaptadores import AdaptadorBancoA, AdaptadorBancoB
 from biblioteca.financeiro.bancos.apis import ApiBancoA, ApiBancoB
-from biblioteca.financeiro.multa.selecao import (
-    ConfiguracaoAdministrativa,
-    PoliticaInexistenteException,
-    SeletorDePolitica,
-)
+from biblioteca.financeiro.multa.ouvinte import OuvinteMulta
+from biblioteca.financeiro.multa.selecao import ConfiguracaoAdministrativa, SeletorDePolitica
 from biblioteca.financeiro.multa.servico import ServicoDeMulta, ServicoDeSimulacao
 from biblioteca.financeiro.quitacao import RegistroDeCobrancas, ServicoDeQuitacao
 from biblioteca.persistencia.configurador import ConfiguradorDePersistencia
 from biblioteca.persistencia.familia_mysql import FabricaMySQL
-from biblioteca.web.config import carregar_env
+from biblioteca.web.config import carregar_env, ler_escolha, ler_ligado, ler_numero
 from biblioteca.web.pagina import PAGINA
+
+_HTTP_POR_CODIGO = {
+    codigos.OK: 200,
+    codigos.NAO_ENCONTRADO: 404,
+    codigos.ERRO_INTERNO: 500,
+}
 
 
 def create_app(perfil: str | None = None) -> Flask:
@@ -67,6 +68,15 @@ def create_app(perfil: str | None = None) -> Flask:
 
     # escolha ÚNICA da família (R8); perfil ausente interrompe aqui
     fabrica = ConfiguradorDePersistencia().fabrica_para(perfil)
+
+    # configuração validada na partida (fail fast)
+    banco = ler_escolha("BANCO", {"A", "B"}, "A")
+    config_consulta = ConfigConsulta(
+        com_medicao=ler_ligado("CONSULTA_MEDICAO"),
+        com_cache=ler_ligado("CONSULTA_CACHE"),
+        ttl_segundos=ler_numero("CONSULTA_TTL", 60),
+    )
+    token_admin = os.environ.get("ADMIN_TOKEN", "").strip()
 
     # R6: registro de solicitações da mesma família da persistência
     if isinstance(fabrica, FabricaMySQL):
@@ -88,9 +98,7 @@ def create_app(perfil: str | None = None) -> Flask:
         "A": AdaptadorBancoA(api_a, receptor=quitacao),
         "B": AdaptadorBancoB(api_b, receptor=quitacao),
     }
-    banco = os.environ.get("BANCO", "A").upper()
-    gateway = adaptadores.get(banco, adaptadores["A"])
-    financeiro = ServicoDeMulta(configuracao_multa, gateway, registro_cobrancas)
+    financeiro = ServicoDeMulta(configuracao_multa, adaptadores[banco], registro_cobrancas)
     simulacao = ServicoDeSimulacao(seletor)
 
     # R5: reações registradas na montagem
@@ -103,54 +111,57 @@ def create_app(perfil: str | None = None) -> Flask:
     publicador.registrar(OuvinteIndicadores(painel))
     publicador.registrar(OuvinteEmail(email))
 
-    # R4 + tratadores
-    circulacao = ServicoDeCirculacao(fabrica)
+    # R4 + R6: fachada com o relógio da aplicação, executor e tratadores
+    relogio = RelogioDaCirculacao()
+    circulacao = ServicoDeCirculacao(fabrica, hoje=relogio.hoje)
     executor = ExecutorDeSolicitacoes(registro_solicitacoes)
     tratador_emprestimo = TratadorDeEmprestimo(circulacao, executor)
     tratador_devolucao = TratadorDeDevolucao(circulacao, publicador)
 
     # R9: consulta decorada conforme configuração da instalação
     montador = MontadorDeConsulta()
-    consulta = montador.montar(
+    tratador_consulta = TratadorDeConsulta(montador.montar(fabrica, config_consulta))
+
+    # R7: cadastros; livro novo invalida o cache da consulta
+    tratador_cadastro = TratadorDeCadastro(
         fabrica,
-        ConfigConsulta(
-            com_medicao=os.environ.get("CONSULTA_MEDICAO", "1") != "0",
-            com_cache=os.environ.get("CONSULTA_CACHE", "1") != "0",
-            ttl_segundos=float(os.environ.get("CONSULTA_TTL", "60")),
-        ),
+        ao_mudar_catalogo=montador.cache.invalidar if montador.cache else None,
     )
 
-    # R7: cadastros (o de pessoas vive em memória, apoio do gancho)
-    pessoas = RegistroDePessoas()
+    tratador_admin = TratadorDeAdministracao(
+        configuracao_multa, simulacao, relogio, publicador
+    )
 
     app = Flask(__name__)
 
     # helpers
 
-    def resposta(resultado: Resultado):
+    def resposta(resultado: Resultado, sucesso_http: int = 200):
         corpo = {"sucesso": resultado.sucesso, "mensagem": resultado.mensagem}
         corpo.update(resultado.dados)
         if resultado.sucesso:
-            return jsonify(corpo), 200
-        return jsonify(corpo), 404 if "não encontrado" in resultado.mensagem else 409
+            return jsonify(corpo), sucesso_http
+        return jsonify(corpo), _HTTP_POR_CODIGO.get(resultado.codigo, 409)
 
-    def resposta_cadastro(resultado: ResultadoCadastro):
-        if resultado.status is StatusCadastro.RECUSADO:
-            return jsonify({"status": "RECUSADO", "motivo": resultado.motivo}), 409
-        codigo = 201 if resultado.status is StatusCadastro.CRIADO else 200
-        return jsonify({"status": resultado.status.name}), codigo
+    def resposta_cadastro(resultado: Resultado):
+        if not resultado.sucesso:
+            corpo = {"status": "RECUSADO", "motivo": resultado.mensagem}
+            return jsonify(corpo), _HTTP_POR_CODIGO.get(resultado.codigo, 409)
+        criado = resultado.dados.get("status") == "CRIADO"
+        return jsonify({"status": resultado.dados["status"]}), 201 if criado else 200
 
-    def com_uow(montar_cadastro, dados):
-        """Cadastro por requisição: uma unidade de trabalho, commit no
-        fim (recusa não grava nada, então o commit é inofensivo)."""
-        uow = fabrica.criar_unidade_de_trabalho()
-        try:
-            resultado = montar_cadastro(uow).incluir(dados)
-            uow.confirmar()
-            return resultado
-        except BaseException:
-            uow.desfazer()
-            raise
+    def so_admin(rota):
+        """Controle de acesso no servidor para as rotas administrativas."""
+
+        @wraps(rota)
+        def protegida(*args, **kwargs):
+            if token_admin and not hmac.compare_digest(
+                request.headers.get("X-Admin-Token", ""), token_admin
+            ):
+                return jsonify({"sucesso": False, "mensagem": "acesso negado"}), 401
+            return rota(*args, **kwargs)
+
+        return protegida
 
     corpo = lambda: request.get_json(force=True, silent=True) or {}
 
@@ -158,7 +169,9 @@ def create_app(perfil: str | None = None) -> Flask:
 
     @app.get("/")
     def pagina():
-        return render_template_string(PAGINA, perfil=perfil, banco=banco)
+        return render_template_string(
+            PAGINA, perfil=perfil, banco=banco, admin_protegido=bool(token_admin)
+        )
 
     # R7: cadastros
 
@@ -166,20 +179,15 @@ def create_app(perfil: str | None = None) -> Flask:
     def criar_pessoa():
         d = corpo()
         return resposta_cadastro(
-            CadastroDePessoa(pessoas).incluir(
-                DadosPessoa(id=d.get("id", ""), nome=d.get("nome", ""))
-            )
+            tratador_cadastro.incluir_pessoa(d.get("id", ""), d.get("nome", ""))
         )
 
     @app.post("/livros")
     def criar_livro():
         d = corpo()
         return resposta_cadastro(
-            com_uow(
-                lambda uow: CadastroDeLivro(fabrica.criar_repositorio_livros(uow)),
-                DadosLivro(
-                    id=d.get("id", ""), titulo=d.get("titulo", ""), autor=d.get("autor", "")
-                ),
+            tratador_cadastro.incluir_livro(
+                d.get("id", ""), d.get("titulo", ""), d.get("autor", "")
             )
         )
 
@@ -187,13 +195,17 @@ def create_app(perfil: str | None = None) -> Flask:
     def criar_membro():
         d = corpo()
         return resposta_cadastro(
-            com_uow(
-                lambda uow: CadastroDeMembro(
-                    fabrica.criar_repositorio_membros(uow), pessoas
-                ),
-                DadosMembro(
-                    id=d.get("id", ""), nome=d.get("nome", ""), email=d.get("email", "")
-                ),
+            tratador_cadastro.incluir_membro(
+                d.get("id", ""), d.get("nome", ""), d.get("email", "")
+            )
+        )
+
+    @app.post("/atendentes")
+    def criar_atendente():
+        d = corpo()
+        return resposta_cadastro(
+            tratador_cadastro.incluir_atendente(
+                d.get("id", ""), d.get("nome", ""), d.get("matricula", "")
             )
         )
 
@@ -241,33 +253,49 @@ def create_app(perfil: str | None = None) -> Flask:
 
     @app.get("/consulta")
     def consulta_publica():
-        termo = request.args.get("termo", "")
-        metadados = consulta.buscar_metadados(Criterio(termo))
-        return jsonify([{"id": m.id, "titulo": m.titulo} for m in metadados])
+        resultado = tratador_consulta.buscar(request.args.get("termo", ""))
+        if not resultado.sucesso:
+            return resposta(resultado)
+        return jsonify(resultado.dados["itens"])
 
-    # R2: administração e simulação de multa
+    # administração: política de multa (R2), relógio da demonstração, reações (R5)
 
     @app.post("/admin/politica")
+    @so_admin
     def definir_politica():
-        try:
-            configuracao_multa.definir_politica(corpo().get("id", ""))
-            return jsonify({"vigente": configuracao_multa.politica_vigente}), 200
-        except PoliticaInexistenteException as erro:
-            return jsonify({"erro": str(erro)}), 409
+        return resposta(tratador_admin.definir_politica(corpo().get("id", "")))
 
     @app.get("/admin/simulacao")
+    @so_admin
     def simular():
         dias = request.args.get("dias", default=0, type=int)
-        valores = simulacao.simular(dias)
-        return jsonify({politica: str(valor) for politica, valor in valores.items()})
+        return jsonify(tratador_admin.simular_multa(dias).dados["valores"])
 
-    # observabilidade da demonstração
+    @app.post("/admin/relogio")
+    @so_admin
+    def ajustar_relogio():
+        d = corpo()
+        avancar = d.get("avancar_dias")
+        try:
+            avancar = int(avancar) if avancar not in (None, "") else None
+        except (TypeError, ValueError):
+            return jsonify({"sucesso": False, "mensagem": "avancar_dias deve ser inteiro"}), 400
+        voltar = str(d.get("voltar_ao_normal", "")).lower() in ("1", "true", "sim")
+        return resposta(tratador_admin.ajustar_relogio(avancar, voltar))
+
+    @app.post("/admin/reprocessar-falhas")
+    @so_admin
+    def reprocessar_falhas():
+        return resposta(tratador_admin.reprocessar_falhas())
+
+    # observabilidade da demonstração (somente leitura de contadores)
 
     @app.get("/metricas")
     def metricas():
-        cache = _achar_cache(consulta)
+        cache = montador.cache
         return jsonify(
             {
+                "hoje_da_circulacao": relogio.hoje().isoformat(),
                 "consultas_medidas": len(montador.metricas.duracoes),
                 "cache_acertos": cache.acertos if cache else None,
                 "cache_perdas": cache.perdas if cache else None,
@@ -286,12 +314,3 @@ def create_app(perfil: str | None = None) -> Flask:
         )
 
     return app
-
-
-def _achar_cache(consulta) -> DecoradorDeCache | None:
-    atual = consulta
-    while atual is not None:
-        if isinstance(atual, DecoradorDeCache):
-            return atual
-        atual = getattr(atual, "_interno", None)
-    return None

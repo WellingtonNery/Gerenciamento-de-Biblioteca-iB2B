@@ -1,0 +1,40 @@
+classDiagram
+    direction LR
+    class Livro {
+      +id: str
+      +vencimento: date
+      +num_renovacoes: int
+      +reservante: Membro
+      +tomador: Membro
+      -_estado: EstadoLivro
+      +reservar(membro)
+      +emprestar(membro, hoje)
+      +renovar()
+      +devolver()
+      +aprovar_inspecao()
+      +enviar_para_reparo()
+      +concluir_reparo()
+      +registrar_laudo_irrecuperavel()
+      +situacao() Situacao
+    }
+    class EstadoLivro {
+      <<State>>
+      +reservar(livro, membro)
+      +emprestar(livro, membro, hoje)
+      +renovar(livro)
+      +devolver(livro)
+      +aprovar_inspecao(livro)
+      +enviar_para_reparo(livro)
+      +concluir_reparo(livro)
+      +registrar_laudo_irrecuperavel(livro)
+      +situacao() Situacao
+    }
+    Livro o--> EstadoLivro : _estado
+    EstadoLivro <|-- Livre
+    EstadoLivro <|-- Reservado
+    EstadoLivro <|-- Emprestado
+    Emprestado <|-- Renovado
+    EstadoLivro <|-- Devolvido
+    EstadoLivro <|-- Reparando
+    EstadoLivro <|-- Incinerado
+    note for Livro "Context: delega cada evento ao estado corrente"

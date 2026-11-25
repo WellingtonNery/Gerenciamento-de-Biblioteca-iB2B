@@ -107,3 +107,38 @@ def test_R04_web_nao_precisa_conhecer_colecoes(ambiente):
     assert all(
         valor is None or isinstance(valor, (str, int)) for valor in retorno.dados.values()
     )
+
+
+def test_R04_efetivacao_valida_e_remove_a_reserva_ativa(ambiente):
+    """Cenário do enunciado: a efetivação valida a reserva, REMOVE a
+    reserva ativa, cria o empréstimo e atualiza o Livro, sem expor
+    coleções (a interface recebe só o comprovante no Resultado)."""
+    emprestimo = ambiente["emprestimo"]
+    fabrica = ambiente["fabrica"]
+    emprestimo.reservar("l1", "m1")
+
+    resultado = emprestimo.efetivar_emprestimo("l1", "m1")
+    assert resultado.sucesso
+    assert set(resultado.dados) == {"id_emprestimo", "id_livro", "id_membro", "vencimento"}
+
+    uow = fabrica.criar_unidade_de_trabalho()
+    livro = fabrica.criar_repositorio_livros(uow).buscar("l1")
+    assert livro.reservante is None  # reserva ativa removida
+    assert livro.tomador.id == "m1"  # quem está com o livro
+    assert len(fabrica.criar_repositorio_movimentacao(uow).listar_por_livro("l1")) == 1
+
+
+def test_R04_relogio_injetado_define_retirada_e_vencimento():
+    """A fachada usa o relógio recebido, não a data do sistema."""
+    fabrica = FabricaEmMemoria()
+    uow = fabrica.criar_unidade_de_trabalho()
+    fabrica.criar_repositorio_livros(uow).salvar(Livro(id="l1", titulo="T", autor="A"))
+    fabrica.criar_repositorio_membros(uow).salvar(Membro(id="m1", nome="Ana", email="a@x.com"))
+    uow.confirmar()
+
+    dia = date(2026, 1, 10)
+    circulacao = ServicoDeCirculacao(fabrica, hoje=lambda: dia)
+    circulacao.reservar("l1", "m1")
+    comprovante = circulacao.efetivar_emprestimo("l1", "m1")
+    assert comprovante.vencimento == dia + timedelta(days=PRAZO_EMPRESTIMO_DIAS)
+

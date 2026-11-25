@@ -114,3 +114,35 @@ def test_R09_cache_nao_participa_de_reserva_nem_guarda_disponibilidade():
     consulta, _, _, _, _ = cadeia_completa()
     metadado = consulta.buscar_metadados(Criterio("dom casmurro"))[0]
     assert set(metadado.__dataclass_fields__) == {"id", "titulo"}
+
+
+def test_R09_resultado_antigo_do_cache_nao_autoriza_reserva():
+    """Figura 9.2, parte 2, ponta a ponta: o cache ainda lista o livro,
+    mas ele deixou de estar LIVRE; a reserva consulta o estado atual
+    (fachada + State) e é recusada."""
+    from biblioteca.circulacao.fachada import ServicoDeCirculacao
+    from biblioteca.circulacao.solicitacoes.executor import ExecutorDeSolicitacoes
+    from biblioteca.circulacao.solicitacoes.registro import RegistroDeSolicitacoesEmMemoria
+    from biblioteca.circulacao.tratadores.emprestimo import TratadorDeEmprestimo
+    from biblioteca.dominio.modelos import Membro
+
+    fabrica = fabrica_com_catalogo()
+    uow = fabrica.criar_unidade_de_trabalho()
+    membros = fabrica.criar_repositorio_membros(uow)
+    membros.salvar(Membro(id="m1", nome="Ana", email="ana@x.com"))
+    membros.salvar(Membro(id="m2", nome="Bia", email="bia@x.com"))
+    uow.confirmar()
+
+    consulta = MontadorDeConsulta(relogio=RelogioDeTeste()).montar(fabrica, ConfigConsulta())
+    tratador = TratadorDeEmprestimo(
+        ServicoDeCirculacao(fabrica), ExecutorDeSolicitacoes(RegistroDeSolicitacoesEmMemoria())
+    )
+
+    assert [m.id for m in consulta.buscar_metadados(Criterio("dom casmurro"))] == ["L7"]
+    assert tratador.reservar("L7", "m1").sucesso  # L7 deixa de estar LIVRE
+
+    # o cache (TTL não venceu) ainda devolve L7 ...
+    assert [m.id for m in consulta.buscar_metadados(Criterio("dom casmurro"))] == ["L7"]
+    # ... mas isso não autoriza nada: a reserva olha o estado atual
+    recusa = tratador.reservar("L7", "m2")
+    assert not recusa.sucesso and "RESERVADO" in recusa.mensagem

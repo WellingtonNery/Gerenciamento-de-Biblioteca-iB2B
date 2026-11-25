@@ -107,3 +107,18 @@ def test_R10_remocao_de_grupo_com_filhos_recusada():
         secao_a.remover(item)
     unidade.remover(secao_a)  # vazio: permitido
     assert unidade.contar_livros() == 2
+
+
+def test_R10_mesmo_livro_em_dois_grupos_e_recusado():
+    """Enunciado: o grupo recusa livros que já pertencem a outro grupo,
+    mesmo por um item diferente com o mesmo id de Livro."""
+    unidade, _, secao_b, _ = montar_unidade()
+    with pytest.raises(HierarquiaInvalidaException):
+        secao_b.adicionar(ItemDoAcervo("L1"))  # L1 já está na seção A
+    assert unidade.contar_livros() == 5  # contagem não duplicou
+
+
+def test_R10_mover_continua_permitido_apos_a_regra_de_livro_unico():
+    unidade, secao_a, secao_b, itens = montar_unidade()
+    OrganizadorDoAcervo(unidade).mover(itens[0], secao_b)  # remove antes de adicionar
+    assert unidade.listar_ids().count("L1") == 1

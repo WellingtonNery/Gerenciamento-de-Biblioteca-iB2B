@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant T as TratadorDeCadastro
+    participant U as UnidadeDeTrabalho
+    participant C as CadastroDeMembro
+    participant RP as RepositorioPessoas
+    T->>U: criar_unidade_de_trabalho()
+    T->>C: incluir(dados id=999)
+    C->>C: buscar_existente() = nenhum
+    C->>C: validar()
+    C->>RP: buscar(999)
+    RP-->>C: nenhum
+    C-->>T: RECUSADO (pessoa não cadastrada)
+    Note over C: criar() e armazenar() não são chamados
+    T->>U: desfazer()

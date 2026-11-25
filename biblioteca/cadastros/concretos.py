@@ -1,9 +1,10 @@
 """Cadastros concretos (R7, papel ConcreteClass).
 
 No modelo da disciplina os papéis são Livro, Pessoa, Estudante e
-Atendente; aqui: Pessoa, Livro e Membro (o Membro faz o papel do
-Estudante e exige a Pessoa previamente cadastrada, que é o caso de
-uso do gancho). Os cadastros gravam pelos repositórios do R8.
+Atendente; aqui: Livro, Pessoa, Membro (o papel do Estudante) e
+Atendente. Membro e Atendente sobrescrevem o gancho e exigem a Pessoa
+previamente cadastrada. Todos gravam pelos repositórios da família
+de persistência (R8), dentro da unidade de trabalho de quem os chama.
 """
 
 from __future__ import annotations
@@ -15,8 +16,13 @@ from biblioteca.cadastros.base import (
     PessoaNaoCadastradaException,
     ValidacaoException,
 )
-from biblioteca.dominio.modelos import Livro, Membro
-from biblioteca.persistencia.contratos import RepositorioLivros, RepositorioMembros
+from biblioteca.dominio.modelos import Atendente, Livro, Membro, Pessoa
+from biblioteca.persistencia.contratos import (
+    RepositorioAtendentes,
+    RepositorioLivros,
+    RepositorioMembros,
+    RepositorioPessoas,
+)
 
 
 # dados de entrada (DTOs da fronteira de cadastro)
@@ -43,31 +49,16 @@ class DadosMembro:
 
 
 @dataclass(frozen=True)
-class Pessoa:
+class DadosAtendente:
     id: str
     nome: str
-
-
-class RegistroDePessoas:
-    """Papel da interface iPessoa do modelo: responde existe(id)."""
-
-    def __init__(self) -> None:
-        self._pessoas: dict[str, Pessoa] = {}
-
-    def existe(self, id_pessoa: str) -> bool:
-        return id_pessoa in self._pessoas
-
-    def buscar(self, id_pessoa: str) -> Pessoa | None:
-        return self._pessoas.get(id_pessoa)
-
-    def salvar(self, pessoa: Pessoa) -> None:
-        self._pessoas[pessoa.id] = pessoa
+    matricula: str
 
 
 class CadastroDePessoa(CadastroBase):
     """Gancho padrão (vazio): nada além da validação."""
 
-    def __init__(self, pessoas: RegistroDePessoas) -> None:
+    def __init__(self, pessoas: RepositorioPessoas) -> None:
         self._pessoas = pessoas
 
     def buscar_existente(self, dados: DadosPessoa) -> Pessoa | None:
@@ -103,11 +94,11 @@ class CadastroDeLivro(CadastroBase):
 
 
 class CadastroDeMembro(CadastroBase):
-    """Sobrescreve o gancho: exige a Pessoa previamente cadastrada,
-    como Estudante/Atendente no modelo (Figura 7.2: CPF 999 falha em
-    verificar_pre_requisitos e criar/armazenar não são chamados)."""
+    """Sobrescreve o gancho: exige a Pessoa previamente cadastrada
+    (Figura 7.2: CPF 999 falha em verificar_pre_requisitos e
+    criar/armazenar não são chamados)."""
 
-    def __init__(self, membros: RepositorioMembros, pessoas: RegistroDePessoas) -> None:
+    def __init__(self, membros: RepositorioMembros, pessoas: RepositorioPessoas) -> None:
         self._membros = membros
         self._pessoas = pessoas
 
@@ -121,7 +112,7 @@ class CadastroDeMembro(CadastroBase):
             raise ValidacaoException("e-mail inválido")
 
     def verificar_pre_requisitos(self, dados: DadosMembro) -> None:
-        if not self._pessoas.existe(dados.id):
+        if self._pessoas.buscar(dados.id) is None:
             raise PessoaNaoCadastradaException(dados.id)
 
     def criar(self, dados: DadosMembro) -> Membro:
@@ -129,3 +120,32 @@ class CadastroDeMembro(CadastroBase):
 
     def armazenar(self, entidade: Membro) -> None:
         self._membros.salvar(entidade)
+
+
+class CadastroDeAtendente(CadastroBase):
+    """Mesmo gancho do Membro: o Atendente também é uma Pessoa."""
+
+    def __init__(
+        self, atendentes: RepositorioAtendentes, pessoas: RepositorioPessoas
+    ) -> None:
+        self._atendentes = atendentes
+        self._pessoas = pessoas
+
+    def buscar_existente(self, dados: DadosAtendente) -> Atendente | None:
+        return self._atendentes.buscar(dados.id)
+
+    def validar(self, dados: DadosAtendente) -> None:
+        if not dados.id or not dados.nome.strip() or not dados.matricula.strip():
+            raise ValidacaoException("atendente exige id, nome e matrícula")
+
+    def verificar_pre_requisitos(self, dados: DadosAtendente) -> None:
+        if self._pessoas.buscar(dados.id) is None:
+            raise PessoaNaoCadastradaException(dados.id)
+
+    def criar(self, dados: DadosAtendente) -> Atendente:
+        return Atendente(
+            id=dados.id, nome=dados.nome.strip(), matricula=dados.matricula.strip()
+        )
+
+    def armazenar(self, entidade: Atendente) -> None:
+        self._atendentes.salvar(entidade)

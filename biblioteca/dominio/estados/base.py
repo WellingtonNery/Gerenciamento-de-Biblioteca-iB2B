@@ -15,6 +15,8 @@ from biblioteca.dominio.excecoes import OperacaoInvalidaException
 from biblioteca.dominio.situacao import Situacao
 
 if TYPE_CHECKING:  # só para type hints; evita dependência circular em runtime
+    from datetime import date
+
     from biblioteca.dominio.modelos import Livro, Membro
 
 
@@ -27,7 +29,7 @@ class EstadoLivro:
     def reservar(self, livro: "Livro", membro: "Membro") -> None:
         raise self._recusa("reservar")
 
-    def emprestar(self, livro: "Livro", membro: "Membro") -> None:
+    def emprestar(self, livro: "Livro", membro: "Membro", hoje: "date") -> None:
         raise self._recusa("emprestar")
 
     def renovar(self, livro: "Livro") -> None:

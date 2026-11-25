@@ -46,6 +46,7 @@ class RegistroDeSolicitacoesMySQL(RegistroDeSolicitacoes):
                 "sucesso": resultado.sucesso,
                 "mensagem": resultado.mensagem,
                 "dados": resultado.dados,
+                "codigo": resultado.codigo,
             }
         )
         self._executar(
@@ -61,7 +62,10 @@ class RegistroDeSolicitacoesMySQL(RegistroDeSolicitacoes):
             return None
         corpo = json.loads(linhas[0][0])
         return Resultado(
-            sucesso=corpo["sucesso"], mensagem=corpo["mensagem"], dados=corpo["dados"]
+            sucesso=corpo["sucesso"],
+            mensagem=corpo["mensagem"],
+            dados=corpo["dados"],
+            codigo=corpo.get("codigo", "OK" if corpo["sucesso"] else "REGRA"),
         )
 
     def liberar(self, id_solicitacao: str) -> None:

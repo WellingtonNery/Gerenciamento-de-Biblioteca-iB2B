@@ -9,7 +9,6 @@ from biblioteca.circulacao.eventos.ouvintes import (
     OuvinteEmail,
     OuvinteIndicadores,
     OuvinteInspecao,
-    OuvinteMulta,
     PainelDeIndicadores,
     ServicoDeEmail,
 )
@@ -23,6 +22,7 @@ from biblioteca.dominio.modelos import Livro, Membro
 from biblioteca.dominio.situacao import Situacao
 from biblioteca.financeiro.bancos.adaptadores import AdaptadorBancoA
 from biblioteca.financeiro.bancos.apis import ApiBancoA
+from biblioteca.financeiro.multa.ouvinte import OuvinteMulta
 from biblioteca.financeiro.multa.selecao import ConfiguracaoAdministrativa, SeletorDePolitica
 from biblioteca.financeiro.multa.servico import ServicoDeMulta
 
@@ -62,6 +62,7 @@ def evento_de_atraso(dias: int) -> EventoDevolucao:
         id_membro="12345678900",
         vencimento=date(2026, 11, 10),
         devolvido_em=date(2026, 11, 10) + timedelta(days=dias),
+        email_membro="estudante@biblioteca.example",
     )
 
 
@@ -164,3 +165,15 @@ def test_R05_devolucao_recusada_nao_publica_evento():
     retorno = devolucao.registrar_devolucao("l1")  # livro está LIVRE
     assert not retorno.sucesso
     assert reacoes["painel"].devolucoes == 0  # nenhum ouvinte notificado
+
+
+def test_R05_email_vai_para_o_endereco_do_evento_e_falha_pode_ser_reprocessada():
+    reacoes = montar_reacoes(email_fora_do_ar=True)
+    reacoes["publicador"].publicar(evento_de_atraso(0))
+    assert len(reacoes["publicador"].falhas) == 1
+
+    reacoes["email"].fora_do_ar = False  # serviço voltou
+    assert reacoes["publicador"].reprocessar_falhas() == 1
+    assert reacoes["publicador"].falhas == []
+    destinatario, _ = reacoes["email"].enviados[0]
+    assert destinatario == "estudante@biblioteca.example"  # não o id

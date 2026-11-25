@@ -1,0 +1,34 @@
+classDiagram
+    direction LR
+    class SolicitacaoDeCirculacao {
+      <<Command>>
+      +id: str
+      +autor: str
+      +criada_em: datetime
+      +executar() Resultado
+    }
+    SolicitacaoDeCirculacao <|-- SolicitacaoDeReserva
+    SolicitacaoDeCirculacao <|-- SolicitacaoDeRenovacao
+    class TratadorDeEmprestimo {
+      <<Client>>
+    }
+    class ExecutorDeSolicitacoes {
+      <<Invoker>>
+      +submeter(solicitacao) Resultado
+    }
+    class RegistroDeSolicitacoes {
+      +reservar_execucao(id) bool
+      +concluir(id, resultado)
+      +resultado_de(id) Resultado
+      +liberar(id)
+    }
+    RegistroDeSolicitacoes <|-- RegistroDeSolicitacoesEmMemoria
+    RegistroDeSolicitacoes <|-- RegistroDeSolicitacoesMySQL
+    class ICirculacao {
+      <<Receiver>>
+    }
+    TratadorDeEmprestimo ..> SolicitacaoDeCirculacao : cria
+    TratadorDeEmprestimo --> ExecutorDeSolicitacoes
+    ExecutorDeSolicitacoes --> RegistroDeSolicitacoes
+    SolicitacaoDeReserva --> ICirculacao
+    SolicitacaoDeRenovacao --> ICirculacao

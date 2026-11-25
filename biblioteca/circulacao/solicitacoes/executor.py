@@ -11,10 +11,14 @@ Falha técnica libera o id para nova tentativa e propaga o erro.
 
 from __future__ import annotations
 
+import logging
+
 from biblioteca.circulacao.solicitacoes.base import SolicitacaoDeCirculacao
 from biblioteca.circulacao.solicitacoes.registro import RegistroDeSolicitacoes
 from biblioteca.dominio.resultado import Resultado
 from biblioteca.dominio.excecoes import ErroDeDominio
+
+_log = logging.getLogger(__name__)
 
 
 class ExecutorDeSolicitacoes:
@@ -35,8 +39,9 @@ class ExecutorDeSolicitacoes:
         except ErroDeDominio as erro:
             # Recusa de regra é um resultado FINAL: fica gravada e é
             # devolvida nas repetições (ex.: terceira renovação).
-            resultado = Resultado.recusado(str(erro), id_solicitacao=solicitacao.id)
+            resultado = Resultado.da_recusa(erro, id_solicitacao=solicitacao.id)
         except BaseException:
+            _log.warning("falha técnica; id %s liberado para nova tentativa", solicitacao.id)
             self._registro.liberar(solicitacao.id)
             raise
 

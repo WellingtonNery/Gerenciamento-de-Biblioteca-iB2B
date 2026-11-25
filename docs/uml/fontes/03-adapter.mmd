@@ -1,0 +1,47 @@
+classDiagram
+    direction LR
+    class GatewayDeCobranca {
+      <<Target>>
+      +emitir_boleto(solicitacao) Cobranca
+      +consultar_situacao(cobranca) SituacaoCobranca
+    }
+    class ServicoDeMulta {
+      <<Client>>
+    }
+    class AdaptadorBancoA {
+      <<Adapter>>
+      +emitir_boleto(solicitacao) Cobranca
+      +consultar_situacao(cobranca)
+      +receber_webhook(json_bruto)
+    }
+    class AdaptadorBancoB {
+      <<Adapter>>
+      +emitir_boleto(solicitacao) Cobranca
+      +consultar_situacao(cobranca)
+      +receber_notificacao(dados)
+    }
+    class ApiBancoA {
+      <<Adaptee>>
+      +gerar_titulo(cpf, centavos)
+      +consultar_titulo(nosso_numero)
+    }
+    class ApiBancoB {
+      <<Adaptee>>
+      +abrir_cobranca(documento, valor_decimal)
+      +status_cobranca(txid)
+    }
+    class ReceptorDePagamento {
+      <<interface>>
+      +confirmar(confirmacao)
+    }
+    class ServicoDeQuitacao {
+      +confirmar(confirmacao)
+    }
+    ServicoDeMulta --> GatewayDeCobranca
+    GatewayDeCobranca <|.. AdaptadorBancoA
+    GatewayDeCobranca <|.. AdaptadorBancoB
+    AdaptadorBancoA --> ApiBancoA
+    AdaptadorBancoB --> ApiBancoB
+    AdaptadorBancoA --> ReceptorDePagamento : notificação traduzida
+    AdaptadorBancoB --> ReceptorDePagamento : notificação traduzida
+    ReceptorDePagamento <|.. ServicoDeQuitacao

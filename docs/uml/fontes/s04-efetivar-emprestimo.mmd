@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant T as TratadorDeEmprestimo
+    participant F as ServicoDeCirculacao
+    participant U as UnidadeDeTrabalho
+    participant RL as RepositorioLivros (Acervo)
+    participant RM as RepositorioMembros (Relacionamento)
+    participant L as Livro
+    participant MV as RepositorioMovimentacao
+    T->>F: efetivar_emprestimo(l1, m1)
+    F->>U: criar_unidade_de_trabalho()
+    F->>RL: buscar(l1)
+    F->>RM: buscar(m1)
+    F->>L: emprestar(membro, hoje)
+    Note over L: valida a reserva, remove a reserva ativa, define tomador e vencimento
+    F->>MV: registrar(Emprestimo)
+    F->>RL: salvar(livro)
+    F->>U: confirmar()
+    F-->>T: ComprovanteEmprestimo

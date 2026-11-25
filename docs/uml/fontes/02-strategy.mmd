@@ -1,0 +1,36 @@
+classDiagram
+    direction LR
+    class PoliticaDeMulta {
+      <<Strategy>>
+      +id() str
+      +calcular(dias) Decimal
+    }
+    PoliticaDeMulta <|-- MultaDiaria : ORIGINAL 1,00/dia
+    PoliticaDeMulta <|-- MultaComTeto : TETO 20,00
+    PoliticaDeMulta <|-- MultaComTolerancia : TOLERANCIA 2 dias
+    class SeletorDePolitica {
+      +obter(id) PoliticaDeMulta
+      +existe(id) bool
+    }
+    class ConfiguracaoAdministrativa {
+      +politica_vigente: str
+      +definir_politica(id)
+      +vigente() PoliticaDeMulta
+    }
+    class ServicoDeMulta {
+      <<Context>>
+      +gerar_multa(evento) Multa
+    }
+    class ServicoDeSimulacao {
+      <<Context>>
+      +simular(dias) dict
+    }
+    class Multa {
+      +valor: Decimal
+      +politica_aplicada: str
+    }
+    SeletorDePolitica o--> PoliticaDeMulta
+    ConfiguracaoAdministrativa --> SeletorDePolitica
+    ServicoDeMulta --> ConfiguracaoAdministrativa
+    ServicoDeMulta ..> Multa : cria
+    ServicoDeSimulacao --> SeletorDePolitica

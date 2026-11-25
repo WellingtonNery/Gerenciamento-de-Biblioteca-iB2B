@@ -1,0 +1,29 @@
+classDiagram
+    direction LR
+    class PublicadorDeDevolucao {
+      <<Subject>>
+      +registrar(ouvinte)
+      +remover(ouvinte)
+      +publicar(evento)
+      +reprocessar_falhas() int
+    }
+    class OuvinteDeDevolucao {
+      <<Observer>>
+      +ao_devolver(evento)
+    }
+    class EventoDevolucao {
+      +id_livro
+      +id_membro
+      +email_membro
+      +vencimento
+      +devolvido_em
+      +dias_atraso() int
+    }
+    PublicadorDeDevolucao o--> "*" OuvinteDeDevolucao
+    OuvinteDeDevolucao <|-- OuvinteInspecao
+    OuvinteDeDevolucao <|-- OuvinteMulta
+    OuvinteDeDevolucao <|-- OuvinteIndicadores
+    OuvinteDeDevolucao <|-- OuvinteEmail
+    TratadorDeDevolucao --> PublicadorDeDevolucao : publica após o commit
+    PublicadorDeDevolucao ..> EventoDevolucao
+    OuvinteMulta --> ServicoDeMulta

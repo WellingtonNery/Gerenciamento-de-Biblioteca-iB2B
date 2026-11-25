@@ -1,7 +1,7 @@
 """Organizador do acervo (R10, papel Client).
 
 mover() é a operação única do administrador: remover da origem e
-adicionar ao destino. Se o destino recusar (ciclo, pai duplicado), o
+adicionar ao destino. Se o destino recusar (ciclo, pai duplicado, livro repetido), o
 item volta à origem: a árvore nunca fica em estado intermediário.
 """
 

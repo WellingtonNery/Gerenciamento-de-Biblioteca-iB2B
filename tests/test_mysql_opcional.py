@@ -33,13 +33,14 @@ def test_mysql_ciclo_completo_pela_fachada(fabrica):
     """O MESMO fluxo do teste R4, só trocando a família (é a prova do
     Abstract Factory): reserva, empréstimo, renovação, devolução."""
     from biblioteca.circulacao.fachada import ServicoDeCirculacao
-    from biblioteca.dominio.modelos import Livro, Membro
+    from biblioteca.dominio.modelos import Livro, Membro, Pessoa
     from biblioteca.dominio.situacao import Situacao
 
     sufixo = uuid.uuid4().hex[:8]
     id_livro, id_membro = f"l-{sufixo}", f"m-{sufixo}"
 
     uow = fabrica.criar_unidade_de_trabalho()
+    fabrica.criar_repositorio_pessoas(uow).salvar(Pessoa(id=id_membro, nome="Ana"))
     fabrica.criar_repositorio_membros(uow).salvar(
         Membro(id=id_membro, nome="Ana", email="ana@x.com")
     )
@@ -51,6 +52,12 @@ def test_mysql_ciclo_completo_pela_fachada(fabrica):
     circulacao = ServicoDeCirculacao(fabrica)
     circulacao.reservar(id_livro, id_membro)
     circulacao.efetivar_emprestimo(id_livro, id_membro)
+    uow = fabrica.criar_unidade_de_trabalho()
+    try:  # reserva ativa removida e tomador gravado (R4)
+        livro = fabrica.criar_repositorio_livros(uow).buscar(id_livro)
+        assert livro.reservante is None and livro.tomador.id == id_membro
+    finally:
+        uow.desfazer()
     circulacao.renovar(id_livro)
     assert circulacao.consultar(id_livro).situacao == Situacao.RENOVADO
     circulacao.devolver(id_livro)

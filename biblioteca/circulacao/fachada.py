@@ -10,6 +10,10 @@ Papéis GoF:
 Cada operação é atômica: abre uma unidade de trabalho, valida, muda
 o estado do Livro, grava e confirma; qualquer recusa de regra leva a
 desfazer() e nada é gravado.
+
+A data de "hoje" vem de um relógio injetado (padrão: data do
+sistema), e não de date.today() espalhado pelo código: é o que
+permite à demonstração simular uma devolução atrasada.
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ from __future__ import annotations
 import uuid
 from abc import ABC, abstractmethod
 from datetime import date
+from typing import Callable
 
 from biblioteca.circulacao.comprovantes import (
     ComprovanteDevolucao,
@@ -30,7 +35,7 @@ from biblioteca.circulacao.excecoes import (
     MembroNaoEncontradoException,
 )
 from biblioteca.dominio.modelos import Emprestimo, Livro
-from biblioteca.persistencia.contratos import FabricaDePersistencia
+from biblioteca.persistencia.contratos import FabricaDePersistencia, desfazer_em_seguranca
 
 
 class ICirculacao(ABC):
@@ -59,10 +64,15 @@ class ICirculacao(ABC):
 
 
 class ServicoDeCirculacao(ICirculacao):
-    def __init__(self, fabrica: FabricaDePersistencia) -> None:
+    def __init__(
+        self,
+        fabrica: FabricaDePersistencia,
+        hoje: Callable[[], date] = date.today,
+    ) -> None:
         # A fábrica chega pronta do composition root (R8): o serviço
         # não sabe nem decide qual família de persistência está em uso.
         self._fabrica = fabrica
+        self._hoje = hoje
 
     # Operações de caso de uso
 
@@ -76,7 +86,7 @@ class ServicoDeCirculacao(ICirculacao):
             uow.confirmar()
             return ComprovanteReserva(id_livro=livro.id, id_membro=membro.id)
         except BaseException:
-            uow.desfazer()
+            desfazer_em_seguranca(uow)  # não mascara o erro original
             raise
 
     def efetivar_emprestimo(
@@ -86,12 +96,15 @@ class ServicoDeCirculacao(ICirculacao):
         try:
             livro = self._livro(uow, id_livro)
             membro = self._membro(uow, id_membro)
-            livro.emprestar(membro)  # RESERVADO -> EMPRESTADO (R1)
+            hoje = self._hoje()
+            # RESERVADO -> EMPRESTADO (R1): valida a reserva, remove a
+            # reserva ativa e registra o tomador, tudo dentro do State
+            livro.emprestar(membro, hoje)
             emprestimo = Emprestimo.novo(
                 id=str(uuid.uuid4()),
                 id_livro=livro.id,
                 id_membro=membro.id,
-                retirada=date.today(),
+                retirada=hoje,
             )
             self._fabrica.criar_repositorio_movimentacao(uow).registrar(emprestimo)
             self._fabrica.criar_repositorio_livros(uow).salvar(livro)
@@ -104,7 +117,7 @@ class ServicoDeCirculacao(ICirculacao):
                 vencimento=livro.vencimento,
             )
         except BaseException:
-            uow.desfazer()
+            desfazer_em_seguranca(uow)  # não mascara o erro original
             raise
 
     def renovar(self, id_livro: str) -> ComprovanteRenovacao:
@@ -121,7 +134,7 @@ class ServicoDeCirculacao(ICirculacao):
                 num_renovacoes=livro.num_renovacoes,
             )
         except BaseException:
-            uow.desfazer()
+            desfazer_em_seguranca(uow)  # não mascara o erro original
             raise
 
     def consultar(self, id_livro: str) -> SituacaoDTO:
@@ -142,19 +155,20 @@ class ServicoDeCirculacao(ICirculacao):
         try:
             livro = self._livro(uow, id_livro)
             vencimento = livro.vencimento
-            reservante = livro.reservante
+            tomador = livro.tomador
             livro.devolver()  # EMPRESTADO/RENOVADO -> DEVOLVIDO (R1)
             self._fabrica.criar_repositorio_livros(uow).salvar(livro)
             uow.confirmar()
-            assert vencimento is not None and reservante is not None
+            assert vencimento is not None and tomador is not None
             return ComprovanteDevolucao(
                 id_livro=livro.id,
-                id_membro=reservante.id,
+                id_membro=tomador.id,
+                email_membro=tomador.email,
                 vencimento=vencimento,
-                devolvido_em=date.today(),
+                devolvido_em=self._hoje(),
             )
         except BaseException:
-            uow.desfazer()
+            desfazer_em_seguranca(uow)  # não mascara o erro original
             raise
 
     def registrar_inspecao(self, id_livro: str, laudo: str) -> None:
@@ -176,7 +190,7 @@ class ServicoDeCirculacao(ICirculacao):
             self._fabrica.criar_repositorio_livros(uow).salvar(livro)
             uow.confirmar()
         except BaseException:
-            uow.desfazer()
+            desfazer_em_seguranca(uow)  # não mascara o erro original
             raise
 
     # Buscas com recusa clara

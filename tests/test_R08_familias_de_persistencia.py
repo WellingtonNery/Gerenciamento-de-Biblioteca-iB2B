@@ -113,3 +113,117 @@ def test_R08_desfazer_restaura_o_livro_com_estado_singleton_intacto():
     assert restaurado.situacao() == Situacao.EMPRESTADO
     assert restaurado.num_renovacoes == 0
     assert restaurado._estado is Emprestado.INSTANCIA
+
+
+# Família MySQL sem servidor: um conector falso registra o que a
+# família faz com a conexão. Prova o cenário de produção do enunciado
+# ("repositórios MySQL que compartilham a mesma unidade de trabalho")
+# na suíte principal; a integração com um MySQL real fica no
+# test_mysql_opcional.py.
+
+
+class _CursorFalso:
+    with_rows = False
+
+    def __init__(self, conexao):
+        self._conexao = conexao
+
+    def execute(self, sql, parametros=()):
+        self._conexao.comandos.append(sql.split()[0])
+
+    def fetchall(self):
+        return []
+
+    def close(self):
+        pass
+
+
+class _ConexaoFalsa:
+    def __init__(self, falhar_commit=False):
+        self.comandos: list[str] = []
+        self.commits = self.rollbacks = 0
+        self.fechada = False
+        self._falhar_commit = falhar_commit
+
+    def cursor(self, dictionary=False):
+        return _CursorFalso(self)
+
+    def commit(self):
+        if self._falhar_commit:
+            raise RuntimeError("conexão perdida no COMMIT")
+        self.commits += 1
+
+    def rollback(self):
+        self.rollbacks += 1
+
+    def close(self):
+        self.fechada = True
+
+
+@pytest.fixture
+def conector_falso(monkeypatch):
+    import sys
+    import types
+
+    conexoes: list[_ConexaoFalsa] = []
+    estado = {"falhar_commit": False}
+
+    def connect(**_config):
+        conexoes.append(_ConexaoFalsa(estado["falhar_commit"]))
+        return conexoes[-1]
+
+    conector = types.ModuleType("mysql.connector")
+    conector.connect = connect
+    pacote = types.ModuleType("mysql")
+    pacote.connector = conector
+    monkeypatch.setitem(sys.modules, "mysql", pacote)
+    monkeypatch.setitem(sys.modules, "mysql.connector", conector)
+    return conexoes, estado
+
+
+def test_R08_producao_repositorios_mysql_compartilham_a_mesma_unidade(conector_falso):
+    from biblioteca.dominio.modelos import Pessoa
+
+    conexoes, _ = conector_falso
+    fabrica = ConfiguradorDePersistencia().fabrica_para("PRODUCAO")
+    uow = fabrica.criar_unidade_de_trabalho()
+    repositorios = [
+        fabrica.criar_repositorio_pessoas(uow),
+        fabrica.criar_repositorio_membros(uow),
+        fabrica.criar_repositorio_livros(uow),
+        fabrica.criar_repositorio_movimentacao(uow),
+    ]
+    repositorios[0].salvar(Pessoa(id="m1", nome="Ana"))
+    repositorios[1].salvar(Membro(id="m1", nome="Ana", email="ana@x.com"))
+    repositorios[2].salvar(Livro(id="l1", titulo="T", autor="A"))
+    repositorios[3].registrar(
+        Emprestimo.novo(id="e1", id_livro="l1", id_membro="m1", retirada=date(2026, 1, 1))
+    )
+    uow.confirmar()
+
+    assert len(conexoes) == 1  # uma conexão para a operação inteira
+    assert conexoes[0].comandos == ["INSERT"] * 4  # todas pela mesma conexão
+    assert conexoes[0].commits == 1 and conexoes[0].fechada  # um único COMMIT
+
+
+def test_R08_nao_mistura_memoria_com_mysql(conector_falso):
+    memoria = ConfiguradorDePersistencia().fabrica_para("TESTE")
+    mysql = ConfiguradorDePersistencia().fabrica_para("PRODUCAO")
+    with pytest.raises(FamiliaIncompativelException):
+        mysql.criar_repositorio_livros(memoria.criar_unidade_de_trabalho())
+    with pytest.raises(FamiliaIncompativelException):
+        memoria.criar_repositorio_livros(mysql.criar_unidade_de_trabalho())
+
+
+def test_R08_falha_no_commit_nao_e_mascarada_pelo_desfazer(conector_falso):
+    from biblioteca.persistencia.contratos import desfazer_em_seguranca
+
+    _, estado = conector_falso
+    estado["falhar_commit"] = True
+    uow = ConfiguradorDePersistencia().fabrica_para("PRODUCAO").criar_unidade_de_trabalho()
+    with pytest.raises(ErroDePersistencia, match="COMMIT"):
+        try:
+            uow.confirmar()
+        except ErroDePersistencia:
+            desfazer_em_seguranca(uow)  # unidade já encerrada: não troca o erro
+            raise

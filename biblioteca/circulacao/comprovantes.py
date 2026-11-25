@@ -37,6 +37,7 @@ class ComprovanteRenovacao:
 class ComprovanteDevolucao:
     id_livro: str
     id_membro: str
+    email_membro: str
     vencimento: date
     devolvido_em: date
 

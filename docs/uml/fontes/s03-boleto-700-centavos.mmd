@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant M as ServicoDeMulta
+    participant A as AdaptadorBancoA
+    participant ApiA as ApiBancoA
+    participant B as AdaptadorBancoB
+    participant ApiB as ApiBancoB
+    M->>A: emitir_boleto(R$ 7,00)
+    A->>ApiA: gerar_titulo(cpf, 700)
+    ApiA-->>A: TituloA(nosso_numero)
+    A-->>M: Cobranca
+    M->>B: emitir_boleto(R$ 7,00)
+    B->>ApiB: abrir_cobranca(documento, 7.00)
+    ApiB-->>B: CobrancaB(txid)
+    B-->>M: Cobranca
+    Note over M: nenhum if por banco no serviço

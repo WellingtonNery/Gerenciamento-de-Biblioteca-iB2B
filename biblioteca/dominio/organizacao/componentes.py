@@ -7,6 +7,9 @@ filhos, soma e concatena, protege as invariantes). O tipo do grupo
 (UNIDADE, SECAO, SUBSECAO) é um atributo: a profundidade da árvore
 não depende de novas classes.
 
+Invariantes protegidas pelo grupo: sem ciclos, no máximo um pai por
+componente e cada Livro (pelo id) em um único lugar da árvore.
+
 O item REFERENCIA o Livro pelo id, não o substitui: mover um item
 entre seções altera só o pai do item; id, estado e empréstimos do
 Livro continuam no Livro e na Movimentacao.
@@ -83,6 +86,12 @@ class GrupoDoAcervo(ComponenteDoAcervo):
                 f"{componente.nome!r} já pertence a {componente.pai.nome!r} "
                 "(mover = remover + adicionar)"
             )
+        repetidos = set(componente.listar_ids()) & set(self._raiz().listar_ids())
+        if repetidos:
+            # o mesmo Livro não pode estar em dois grupos, nem por itens diferentes
+            raise HierarquiaInvalidaException(
+                f"livro(s) {sorted(repetidos)} já pertence(m) a outro grupo do acervo"
+            )
         self._filhos.append(componente)
         componente._definir_pai(self)
 
@@ -112,6 +121,13 @@ class GrupoDoAcervo(ComponenteDoAcervo):
         for filho in self._filhos:
             ids.extend(filho.listar_ids())
         return ids
+
+    def _raiz(self) -> "GrupoDoAcervo":
+        """Sobe pelos pais até o grupo mais alto da árvore."""
+        atual = self
+        while atual.pai is not None:
+            atual = atual.pai
+        return atual
 
     def _eh_descendente_de(self, componente: ComponenteDoAcervo) -> bool:
         """True se `componente` é ancestral deste grupo (checagem de ciclo)."""
